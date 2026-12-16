@@ -41,8 +41,8 @@
 	All files	所有檔案
 	Angle	角度
 	Angular	角度
-	Annotation Visibility	註釋可見性
-	Annotation scale	註釋比例
+	Annotation Visibility	註解可見性
+	Annotation scale	註解比例
 	Apparent Intersection	外觀交點
 	Append to current selection set	新增到目前選擇集
 	Apply to:	應用於:
@@ -309,8 +309,8 @@
 	Global	全域性
 	Global width	全域性寬度
 	Grab bag	雜項
-	Gradient	漸變色
-	Gradient...	漸變色...
+	Gradient	漸層
+	Gradient...	漸層...
 	Green	綠色
 	Grid (F7)	格點 (F7)
 	Grid Display	格點顯示
@@ -682,7 +682,7 @@
 	Select a line.	選擇一條直線。
 	Select a polyline.	選擇一條聚合線。
 	Select a text, mtext, attribute definition or dimension.	選擇文字、多行文字、屬性定義或標註。
-	Select an annotation object	選擇註釋物件
+	Select an annotation object	選擇註解物件
 	Select an arc or circle	選擇圓弧或圓
 	Select an arc.	選擇一段圓弧。
 	Select an object	選擇物件
@@ -766,7 +766,7 @@
 	Sort	排序
 	Specify a point	指定點
 	Specify a scale for the hatch pattern	指定填充線的比例
-	Specify a second extension line origin	指定第二條尺寸界線原點
+	Specify a second extension line origin	指定第二條延伸線原點
 	Specify an angle for the hatch pattern	指定填充線的角度
 	Specify angle end point	指定角度端點
 	Specify angle of dimension line	指定標註線角度
@@ -814,7 +814,7 @@
 	Specify first destination point	指定第一個目標點
 	Specify first end point of circle's diameter	指定圓直徑的第一端點
 	Specify first endpoint of edge	指定邊緣的第一端點
-	Specify first extension line origin	指定第一條尺寸界線原點
+	Specify first extension line origin	指定第一條延伸線原點
 	Specify first point	指定第一點
 	Specify first point of mirror line	指定鏡射線的第一點
 	Specify first point on circle	指定圓上的第一點
@@ -860,7 +860,7 @@
 	Specify second destination point	指定第二個目標點
 	Specify second end point of circle's diameter	指定圓直徑的第二端點
 	Specify second endpoint of edge	指定邊緣的第二端點
-	Specify second extension line origin	指定第二條尺寸界線原點
+	Specify second extension line origin	指定第二條延伸線原點
 	Specify second point	指定第二點
 	Specify second point of arc	指定圓弧的第二點
 	Specify second point of mirror line	指定鏡射線的第二點
@@ -950,7 +950,7 @@
 	Turn Quick Properties off (QPMODE)	關閉快速性質 (QPMODE)
 	Type	類型
 	Type a command	輸入指令
-	Type text; Enter starts a new paragraph	輸入文字；回車開始新段落
+	Type text; Enter starts a new paragraph	輸入文字；Enter開始新段落
 	UCS Icon	UCS 圖示
 	Undo	復原
 	Undo (⌘Z)	復原 (⌘Z)
@@ -989,7 +989,7 @@
 	Window	視窗
 	Wipeout	區域覆蓋
 	Workspace Switching	工作空間切換
-	Who Has	誰打開了圖紙
+	Who Has	誰開啟了圖檔
 	Write Block	寫圖塊
 	Write Block Pick	寫圖塊選取
 	Xline	建構線
@@ -1048,12 +1048,12 @@
 	Export...	匯出...
 	Batch Publish...	批次釋出...
 	New from Template...	根據樣板新建...
-	Show Annotative Objects	顯示註釋性物件
+	Show Annotative Objects	顯示註解性物件
 	Current Scale Only	僅目前比例
 	All Scales	所有比例
 	Dynamic	動態
 	DWG Reference...	DWG 參照...
-	Data Link...	資料鏈接...
+	Data Link...	資料連結...
 	Multiline Style...	多線型式...
 	Scale List...	比例列表...
 	Run Script...	執行指令碼...
@@ -1068,19 +1068,19 @@
 	Options...	選項...
 	Bring Above Objects	置於物件之上
 	Send Under Objects	置於物件之下
-	Bring Annotations to Front	將註釋置於頂層
+	Bring Annotations to Front	將註解置於頂層
 	Send Hatches to Back	將填充置於底層
 	Text Objects Only	僅文字物件
 	Dimension Objects Only	僅標註物件
 	Leaders Only	僅引線
-	All Annotation Objects	所有註釋物件
+	All Annotation Objects	所有註解物件
 	Oblique	傾斜
 	Jogged	折彎
 	Jogged Linear	折彎線性
 	Dimension Break	標註切斷
 	Inspection	檢查
 	Tolerance...	公差...
-	Annotative Object Scale	註釋性物件比例
+	Annotative Object Scale	註解性物件比例
 	Add/Delete Scales...	新增/刪除比例...
 	Add Current Scale	添加目前比例
 	Delete Current Scale	刪除目前比例
@@ -1122,8 +1122,8 @@
 	Show Quick Properties for selected objects	顯示所選物件的快速性質
 	Largest array	最大陣列數
 	An array that would create more objects than this is refused.	將拒絕建立超出此物件數量的陣列。
-	Time-sensitive right-click: a quick click is Enter, holding opens the menu	時間敏感右鍵：快速點選相當於回車，按住不放開啟選單
-	Turned off, a right-click while a command runs always opens the shortcut menu.	關閉後，在指令執行期間右鍵按一下總是開啟快捷選單。
+	Time-sensitive right-click: a quick click is Enter, holding opens the menu	時間感應右鍵：快速點選相當於Enter，按住不放開啟選單
+	Turned off, a right-click while a command runs always opens the shortcut menu.	關閉後，在指令執行期間右鍵按一下總是開啟快顯功能表。
 	CADCraft keeps these preferences, object snap modes and drafting toggles for your user account and restores them when it starts.	CADCraft 會為你的使用者賬號保留這些偏好設定、物件鎖點模式和繪圖切換開關，並在啟動時恢復它們。
 	Reset to Defaults	恢復預設設定
 	Copy as JSON	複製為 JSON
@@ -1147,7 +1147,7 @@
 	Named Viewports...	命名視埠...
 	Named Views...	命名檢視...
 	Polygonal Viewport	多邊形視埠
-	From Template...	來自模板...
+	From Template...	來自樣板...
 	Layouts	配置
 	Printer/plotter	印表機/繪圖儀
 	Paper size	圖紙尺寸
@@ -1245,7 +1245,7 @@
 	Count Table	計數表
 	Only in this drawing: {n}	僅在此圖形中: {n}
 	Reinitialize	重新初始化
-	Update Data Links	更新資料鏈接
+	Update Data Links	更新資料連結
 	Dim scale overall	全域性標註比例
 	CADCraft	CADCraft
 	Enter	輸入
@@ -1295,7 +1295,7 @@
 	Table Breaks	表格斷開
 	Hatch Patterns	填充圖案
 	Table Cell Style	表格儲存格型式
-	Annotative Update	註釋性更新
+	Annotative Update	註解性更新
 	Hatch Pattern	填充圖案
 	Get from the Drawing	從圖形中獲取
 	Zoom Dynamic	動態縮放
@@ -1303,7 +1303,7 @@
 	Save changes to {name}?	是否儲存對 {name} 的更改？
 	Your changes will be lost if you don't save them.	如果不儲存，您的更改將丟失。
 	Don't Save	不儲存
-	Hatch and Gradient	填充和漸變
+	Hatch and Gradient	填充和漸層
 	Boundaries	邊界
 	Add: Pick points	新增：拾取點
 	Add: Select objects	新增：選擇物件
@@ -1456,7 +1456,7 @@
 	B	B
 	Backup copy	備份副本
 	Block to create or edit	要建立或編輯的圖塊
-	Capture hatch tile	捕獲填充線單元
+	Capture hatch tile	擷取填充線單元
 	Choose the command the alias starts.	選擇別名要啟動的指令。
 	Click the ruler to add a tab stop, right-click to remove one	按一下標尺可新增製表位，右鍵按一下可將其刪除
 	Command	指令
@@ -1541,3 +1541,264 @@ menu	View	檢視
 
 # ArtCraft feature naming
 	Additional Tools	其他工具
+	<style overrides>	<型式替代>
+	A dimension style with this name already exists.	已經有同名的標註型式。
+	A segment is too small for the tile capture precision.	有線段太短，低於單元擷取的精度。
+	A shortcut you give wins over CADCraft's own. Changes apply at once and are kept for next time.	你設定的快捷鍵優先於 CADCraft 內建的。變更會立即生效，下次開啟也會保留。
+	AI apps reach the open CADCraft window once ArtCraft Launcher › Settings › AI agents is available on this computer. Until then they work with CADCraft without a window.	這台電腦有 ArtCraft Launcher › 設定 › AI 代理之後，AI 應用程式就能操作開著的 CADCraft 視窗。在那之前，它們會在沒有視窗的情況下使用 CADCraft。
+	AI apps work with the desktop app; the web version has no connection for them.	AI 應用程式只能搭配桌面版使用；網頁版沒有提供連線。
+	Above	上方
+	Above text	文字上方
+	Add line family	新增線族
+	Aliases are saved in your CADCraft profile and survive restarts.	別名會存在你的 CADCraft 設定檔裡，重新啟動後仍會保留。
+	All properties of {style}	{style} 的所有性質
+	All styles	所有型式
+	Alt enabled	啟用替代單位
+	Alt format	替代單位格式
+	Alt precision	替代單位精度
+	Alt prefix	替代單位前置字元
+	Alt prefix and suffix	替代單位前置與後置字元
+	Alt round	替代單位捨入
+	Alt scale factor	替代單位比例係數
+	Alt suffix	替代單位後置字元
+	Alt zero suppression	替代單位消零
+	Alternate Units	替代單位
+	Angle between	夾角
+	Angle format	角度格式
+	Angle precision	角度精度
+	Angular zero suppression	角度消零
+	Annotative	註解性
+	Arc length symbol	弧長符號
+	Architectural stacked	建築（堆疊）
+	Architectural tick	建築斜線
+	Arrow 1	箭頭 1
+	Arrow 2	箭頭 2
+	Arrowheads	箭頭
+	Arrows	箭頭
+	At Ext Line 1	在延伸線 1
+	At Ext Line 2	在延伸線 2
+	At least	最少
+	Back to CADCraft's shortcut	恢復 CADCraft 預設快捷鍵
+	Backwards	反向
+	Baseline spacing	基線間距
+	Before text	文字前方
+	Below	下方
+	Best fit	最佳配合
+	Both	兩者
+	Bottom	下
+	Bottom center	下中
+	Box blank	空心方框
+	Box filled	實心方框
+	Capture square tile from drawing	從圖面擷取正方形單元
+	Center mark size	中心標記大小
+	Check for updates when CADCraft starts	CADCraft 啟動時檢查更新
+	Check the pattern name, spacing and dash values.	請檢查圖案名稱、間距和虛線數值。
+	Closed blank	空心封閉
+	Closed filled	實心封閉
+	Column spacing	欄間距
+	Columns	欄數
+	Comma	逗號
+	Command Mode	指令模式
+	Compare	比較
+	Compare Dimension Styles	比較標註型式
+	Compare...	比較...
+	Constant	固定
+	Create New Dimension Style	建立新標註型式
+	Create a custom hatch pattern	建立自訂填充圖案
+	Current dimension style: {style}	目前標註型式：{style}
+	Dash	虛線
+	Dashed	虛線
+	Dashes	虛線段
+	Datum triangle	基準三角形
+	Datum triangle filled	實心基準三角形
+	Decimal degrees	十進位度數
+	Decimal separator	小數點符號
+	Default Mode	預設模式
+	Default template	預設樣板
+	Degrees Minutes Seconds	度/分/秒
+	Diagonal stacking	斜向堆疊
+	Dim line color	標註線顏色
+	Dim line ext	標註線延伸
+	Dim line forced	強制繪製標註線
+	Dim line linetype	標註線線型
+	Dim line lineweight	標註線線寬
+	Dim prefix	標註前置字元
+	Dim roundoff	標註捨入
+	Dim scale linear	線性標註比例
+	Dim suffix	標註後置字元
+	Dim units	標註單位
+	Dimension Style Manager	標註型式管理員
+	Discard Changes	放棄變更
+	Dot	點
+	Dot blank	空心點
+	Dot small	小點
+	ENTER	Enter
+	Edit Mode	編輯模式
+	Edit Reference	編輯參考
+	Edit this plot style table in the Plot Style Manager	在列印型式管理員中編輯這個列印型式表
+	Edit...	編輯...
+	Exactly	剛好
+	Ext line 1 linetype	延伸線 1 線型
+	Ext line 2 linetype	延伸線 2 線型
+	Ext line color	延伸線顏色
+	Ext line ext	延伸線延伸
+	Ext line fixed	固定長度延伸線
+	Ext line length	延伸線長度
+	Ext line lineweight	延伸線線寬
+	Ext line offset	延伸線偏移
+	Fill angle	填充角度
+	Fit	調整
+	Fraction format	分數格式
+	Fractional stacked	分數（堆疊）
+	Gradians	分度
+	Hide dim line 1	隱藏標註線 1
+	Hide dim line 2	隱藏標註線 2
+	Hide ext line 1	隱藏延伸線 1
+	Hide ext line 2	隱藏延伸線 2
+	Horizontal stacking	水平堆疊
+	Import and replace	匯入並取代
+	Import: there is no file dialog here; run ALIASEDIT with the file's contents using its text parameter.	匯入：這裡沒有檔案對話框；請執行 ALIASEDIT，用 text 參數傳入檔案內容。
+	Importing a file replaces your {n} aliases, and any changes not applied yet.	匯入檔案會取代你的 {n} 個別名，以及還沒套用的變更。
+	Import…	匯入…
+	Integral	整數
+	Invalid captured PAT definition	擷取的 PAT 定義無效
+	Items	項目數
+	JIS	JIS
+	Jog angle	轉折角度
+	Justification	對正
+	Keep dim line with text	標註線跟著文字
+	Keep my aliases	保留我的別名
+	Keyboard Shortcuts	鍵盤快捷鍵
+	Leader arrow	引線箭頭
+	Leading	前導
+	Leave the default template empty to start from a blank drawing.	預設樣板留空，就會從空白圖面開始。
+	Level spacing	層間距
+	Levels	層數
+	Line space distance	行距
+	Line space factor	行距係數
+	Line space style	行距型式
+	Lines	線
+	Lines & Arrows	線與箭頭
+	Longer click duration:	長按時間：
+	Lower tolerance	下限公差
+	Measurement	測量值
+	Middle	中
+	Middle center	正中
+	Middle left	左中
+	Middle right	右中
+	Misc	其他
+	Missing captured PAT definition	缺少擷取的 PAT 定義
+	Modify Dimension Style: {style}	修改標註型式：{style}
+	Modify...	修改...
+	Move text, add leader	移動文字，加上引線
+	Move text, no leader	移動文字，不加引線
+	Multiline: edit it with Edit Attributes	多行：請用「編輯屬性」修改
+	Needs Ctrl, Alt or a function key	需要搭配 Ctrl、Alt 或功能鍵
+	New Dimension Style: {style}	新標註型式：{style}
+	New and the first drawing at startup use these units.	新建圖面和啟動時的第一個圖面會使用這些單位。
+	New style name	新型式名稱
+	New...	新建...
+	No complete line segments in the selected tile.	選取的單元裡沒有完整的線段。
+	No objects selected and no command running:	沒有選取物件、也沒有執行指令時：
+	Not stacked	不堆疊
+	Objects selected and no command running:	已選取物件、但沒有執行指令時：
+	Obliquing	傾斜
+	Open 30	開口 30 度
+	Open arrow	開口箭頭
+	Origin indicator	原點指示
+	Origin indicator 2	原點指示 2
+	Outside	外側
+	Over Ext Line 1	跨延伸線 1
+	Over Ext Line 2	跨延伸線 2
+	Override Current Style: {style}	替代目前型式：{style}
+	Override...	替代...
+	Overrides the dimension style. Right-click to use the style's value.	會替代標註型式的設定。右鍵按一下可改回型式的值。
+	Pattern name	圖案名稱
+	Period	句點
+	Pick center	點選中心
+	Pick two opposite corners for the tile	點選單元的兩個對角
+	Pick two opposite corners to define the repeating tile	點選兩個對角，定義重複的單元
+	Prefix and suffix	前置與後置字元
+	Press the keys	請按下按鍵
+	Preview of: {style}	預覽：{style}
+	Preview of: {style} (overrides)	預覽：{style}（替代）
+	Primary Units	主要單位
+	Remove from Working Set	從工作集移除
+	Rename	更名
+	Repeat last command	重複上一個指令
+	Replaces the shortcut of {commands}	會取代 {commands} 的快捷鍵
+	Right angle	直角
+	Right-Click Customization	右鍵自訂
+	Right-Click Customization...	右鍵自訂...
+	Rotate items	旋轉項目
+	Row elevation	列高程
+	Row spacing	列間距
+	Rows	列數
+	Run ALIASEDIT with the file's contents using its text parameter.	請執行 ALIASEDIT，用 text 參數傳入檔案內容。
+	Save Changes	儲存變更
+	Save pattern	儲存圖案
+	Save to current style	存到目前型式
+	Saving writes {file}	儲存時會寫入 {file}
+	Select objects first	請先選取物件
+	Selected Objects Effect	已選取物件的效果
+	Selection Preview Effect	選取預覽效果
+	Selection color	選取顏色
+	Set by text style "{style}", which has a fixed height. Give the style a height of 0 to use the dimension text height.	由文字型式「{style}」決定，這個型式的高度是固定的。把型式高度設成 0，才會使用標註文字高度。
+	Shortcut Menu	快顯功能表
+	Shortcut Menu: always enabled	快顯功能表：一律啟用
+	Shortcut Menu: enabled when command options are present	快顯功能表：指令有選項時才啟用
+	Small	小
+	Some of these dimensions take their text height from a fixed-height text style.	其中有些標註的文字高度來自固定高度的文字型式。
+	Space	空格
+	Spacing	間距
+	Start with	開始於
+	Style	型式
+	Styles	型式
+	Styles in use	使用中的型式
+	Suppress arrows	隱藏箭頭
+	Symbols and Arrows	符號與箭頭
+	Text alignment X	文字對齊 X
+	Text alignment Y	文字對齊 Y
+	Text and arrows	文字與箭頭
+	Text inside	文字在內側
+	Text inside align	內側文字對齊
+	Text movement	文字移動
+	Text offset	文字偏移
+	Text outside align	外側文字對齊
+	Text pos hor	文字水平位置
+	Text pos vert	文字垂直位置
+	Text position X	文字位置 X
+	Text position Y	文字位置 Y
+	Text rotation	文字旋轉
+	Text vertical position	文字垂直位置
+	The attributes changed: the value was not applied.	屬性已經變了：這個值沒有套用。
+	Thicken	加厚
+	Tick size	斜線大小
+	Tolerance height	公差高度
+	Tolerance pos vert	公差垂直位置
+	Tolerance precision	公差精度
+	Tolerance zero suppression	公差消零
+	Tolerances	公差
+	Top	上
+	Top center	上中
+	Trailing	尾隨
+	Turn on time-sensitive right-click	開啟時間感應右鍵
+	Turned off, CADCraft never offers an update on its own; Help ▸ Check for Updates… still looks.	關閉後，CADCraft 不會主動提示更新；「說明 ▸ 檢查更新…」仍然可以手動檢查。
+	Turned off, a right-click while a command runs does what Right-Click Customization sets for Command mode.	關閉後，指令執行中按右鍵，會照「右鍵自訂」裡指令模式的設定動作。
+	Unnamed	未命名
+	Upper tolerance	上限公差
+	Upside down	上下顛倒
+	Use spaces between dashes: positive draws, negative skips, zero marks a dot.	虛線數值用空格分開：正數是畫線，負數是空白，零是一個點。
+	Use the style's value	使用型式的值
+	Variable	可變
+	While a command runs, a quick click is Enter and a longer click opens the shortcut menu.	指令執行中，快按一下等於 Enter，長按會開啟快顯功能表。
+	While a command runs:	指令執行中：
+	Windows desktop	Windows 桌面版
+	With	搭配
+	With no command running, a quick click repeats the last command or runs what was typed.	沒有執行指令時，快按一下會重複上一個指令，或執行已輸入的內容。
+	Zero suppression	消零
+	milliseconds	毫秒
+	{count} differences	{count} 處差異
+	{n} in the working set	工作集中有 {n} 個
+	{n} more warnings; see the command line.	還有 {n} 則警告，請看指令行。
+	{property}: that value can't be used here.	{property}：這裡不能用這個值。
