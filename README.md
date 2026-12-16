@@ -43,8 +43,11 @@ CADCraft 是用 Rust 寫的開源 CAD 軟體，操作方式跟大家熟悉的桌
 
 | 檔案 | 適用 |
 |---|---|
-| `cadcraft-zh-tw-…-windows-x86_64.zip` | Windows 10／11（64 位元） |
-| `cadcraft-zh-tw-…-macos-aarch64.dmg` | Mac（Apple M 系列晶片） |
+| `cadcraft-…-windows-x86_64.zip` | Windows 10／11（64 位元） |
+| `cadcraft-…-macos-aarch64.dmg` | Mac（Apple M 系列晶片） |
+
+**版本號怎麼看**：例如 `0.22.1-zh-tw.2`，前面的 `0.22.1` 是原作者的版本，後面的 `zh-tw.2` 是繁體中文版的第 2 版。
+繁中版有修改就加 1；原作者出新版（例如 0.23.0）時，從 `0.23.0-zh-tw.1` 重新算。
 
 ## 安裝
 
