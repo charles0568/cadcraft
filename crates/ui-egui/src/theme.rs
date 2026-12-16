@@ -913,7 +913,7 @@ fn installed<'a>(candidates: &'a [&'a str]) -> impl Iterator<Item = std::path::P
 }
 
 /// An installed face designed for Traditional Chinese, for the zh-TW interface, with its index in
-/// the collection: Microsoft JhengHei (else PMingLiU) on Windows, Heiti TC on macOS, Noto Sans CJK
+/// the collection: PMingLiU (else Microsoft JhengHei) on Windows, Heiti TC on macOS, Noto Sans CJK
 /// TC on Linux. Checked once.
 pub fn traditional_cjk_font() -> Option<(&'static std::path::Path, u32)> {
     #[cfg(not(target_arch = "wasm32"))]
@@ -924,7 +924,7 @@ pub fn traditional_cjk_font() -> Option<(&'static std::path::Path, u32)> {
                 let candidates: &[(&str, u32)] = if cfg!(target_os = "macos") {
                     &[("/System/Library/Fonts/STHeiti Light.ttc", 0), ("/System/Library/Fonts/STHeiti Medium.ttc", 0)]
                 } else if cfg!(windows) {
-                    &[("C:\\Windows\\Fonts\\msjh.ttc", 0), ("C:\\Windows\\Fonts\\mingliu.ttc", 1)]
+                    &[("C:\\Windows\\Fonts\\mingliu.ttc", 1), ("C:\\Windows\\Fonts\\msjh.ttc", 0)]
                 } else {
                     &[
                         ("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", 3),
