@@ -367,6 +367,16 @@ fn language_fonts(language: &str) -> egui::FontDefinitions {
         if !chinese {
             paths.extend(japanese_font());
         }
+        // 繁體中文: a face designed for Traditional characters goes ahead of `cjk_font`, whose
+        // Windows pick (Microsoft YaHei) draws them at mismatched sizes and weights.
+        if language == "zh-TW"
+            && let Some((path, index)) = traditional_cjk_font()
+            && let Some(bytes) = read_capped(path, MAX_UI_FONT_BYTES)
+        {
+            let mut data = egui::FontData::from_owned(bytes);
+            data.index = index;
+            added.push(("system-cjk-hant".into(), std::sync::Arc::new(data)));
+        }
         paths.extend(cjk_font());
         paths.dedup();
         added.extend(
@@ -902,6 +912,36 @@ fn installed<'a>(candidates: &'a [&'a str]) -> impl Iterator<Item = std::path::P
     direct.chain(by_stem)
 }
 
+/// An installed face designed for Traditional Chinese, for the zh-TW interface, with its index in
+/// the collection: Microsoft JhengHei (else PMingLiU) on Windows, Heiti TC on macOS, Noto Sans CJK
+/// TC on Linux. Checked once.
+pub fn traditional_cjk_font() -> Option<(&'static std::path::Path, u32)> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        static FOUND: std::sync::OnceLock<Option<(std::path::PathBuf, u32)>> = std::sync::OnceLock::new();
+        FOUND
+            .get_or_init(|| {
+                let candidates: &[(&str, u32)] = if cfg!(target_os = "macos") {
+                    &[("/System/Library/Fonts/STHeiti Light.ttc", 0), ("/System/Library/Fonts/STHeiti Medium.ttc", 0)]
+                } else if cfg!(windows) {
+                    &[("C:\\Windows\\Fonts\\msjh.ttc", 0), ("C:\\Windows\\Fonts\\mingliu.ttc", 1)]
+                } else {
+                    &[
+                        ("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", 3),
+                        ("/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc", 3),
+                        ("/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc", 3),
+                        ("/usr/share/fonts/opentype/noto/NotoSansCJKtc-Regular.otf", 0),
+                    ]
+                };
+                candidates.iter().find_map(|&(path, index)| first_font(&[path]).map(|p| (p, index)))
+            })
+            .as_ref()
+            .map(|(p, i)| (p.as_path(), *i))
+    }
+    #[cfg(target_arch = "wasm32")]
+    None
+}
+
 /// An installed font with Chinese characters, for the Chinese interface; fonts are never bundled
 /// (only looked for where the OS or common packages put them). Checked once.
 pub fn cjk_font() -> Option<&'static std::path::Path> {
@@ -1278,7 +1318,7 @@ pub fn can_show(language: &str) -> bool {
         "he" => hebrew_font().is_some() || embedded_script("Hebr"),
         "ka" => embedded_script("Geor"),
         "ta" => tamil_font().is_some() || embedded_script("Taml"),
-        l if l.starts_with("zh") => cjk_font().is_some() || embedded_script("Hans") || embedded_script("Hant"),
+        l if l.starts_with("zh") => cjk_font().is_some() || (l == "zh-TW" && traditional_cjk_font().is_some()) || embedded_script("Hans") || embedded_script("Hant"),
         _ => true,
     }
 }
