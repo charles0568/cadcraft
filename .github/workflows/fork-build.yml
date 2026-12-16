@@ -1,0 +1,53 @@
+name: Fork build (zh-TW)
+
+# Unsigned macOS and Windows builds for the charles0568 fork, so the Traditional Chinese
+# interface can be downloaded without the upstream release secrets. Upstream never runs this.
+on:
+  push:
+    branches: [zh-tw]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'charles0568/cadcraft'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            name: macos-aarch64
+          - os: windows-latest
+            name: windows-x86_64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build and package (macOS, ad-hoc signed DMG)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          packaging/macos/package.sh --arch aarch64
+          mkdir -p out && cp dist/release/*.dmg out/
+
+      - name: Build (Windows, portable ZIP)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cargo build --release --locked -p cadcraft
+          New-Item -ItemType Directory -Force out/CADCraft | Out-Null
+          Copy-Item target/release/cadcraft.exe out/CADCraft/
+          Copy-Item LICENSE-MIT, LICENSE-APACHE, NOTICE out/CADCraft/
+          Compress-Archive -Path out/CADCraft -DestinationPath out/cadcraft-zh-tw-windows-x86_64.zip
+          Remove-Item -Recurse out/CADCraft
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cadcraft-zh-tw-${{ matrix.name }}
+          path: out/*
+          if-no-files-found: error

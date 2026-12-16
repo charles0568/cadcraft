@@ -35,6 +35,8 @@ pub enum Preference {
     French,
     #[serde(rename = "zh")]
     Chinese,
+    #[serde(rename = "zh-TW")]
+    TraditionalChinese,
     #[serde(rename = "it")]
     Italian,
     #[serde(rename = "ko")]
@@ -65,7 +67,7 @@ pub enum Preference {
     Finnish,
 }
 impl Preference {
-    pub const ALL: [Self; 26] = [
+    pub const ALL: [Self; 27] = [
         Self::Auto,
         Self::English,
         Self::Greek,
@@ -78,6 +80,7 @@ impl Preference {
         Self::Russian,
         Self::French,
         Self::Chinese,
+        Self::TraditionalChinese,
         Self::Italian,
         Self::Korean,
         Self::Swedish,
@@ -134,6 +137,7 @@ impl Preference {
             Self::Russian => "ru",
             Self::French => "fr",
             Self::Chinese => "zh",
+            Self::TraditionalChinese => "zh-TW",
             Self::Italian => "it",
             Self::Korean => "ko",
             Self::Swedish => "sv",
@@ -170,6 +174,7 @@ impl Preference {
             Self::Russian => "Русский",
             Self::French => "Français",
             Self::Chinese => "简体中文",
+            Self::TraditionalChinese => "繁體中文",
             Self::Italian => "Italiano",
             Self::Korean => {
                 if crate::theme::shows_hangul(CURRENT.with(Cell::get)) {
@@ -238,6 +243,7 @@ impl Preference {
             Self::Russian => "ru",
             Self::French => "fr",
             Self::Chinese => "zh",
+            Self::TraditionalChinese => "zh-TW",
             Self::Italian => "it",
             Self::Korean => "ko",
             Self::Swedish => "sv",
@@ -268,7 +274,7 @@ pub struct Language {
     catalog: OnceLock<Catalog<'static>>,
 }
 
-pub static LANGUAGES: [Language; 25] = [
+pub static LANGUAGES: [Language; 26] = [
     Language { code: "en", name: "English", source: "", plural: plural_en, plural_forms: 2, catalog: OnceLock::new() },
     Language { code: "pl", name: "Polski", source: include_str!("i18n/pl.tsv"), plural: plural_pl, plural_forms: 3, catalog: OnceLock::new() },
     // Greek: one for exactly 1; other for zero and all other integer counts.
@@ -300,6 +306,11 @@ pub static LANGUAGES: [Language; 25] = [
     // Chinese has no grammatical plural: both `@plural` forms read the same. Its glyphs come from
     // an installed CJK font (`theme::cjk_font`); without one the interface stays English.
     Language { code: "zh", name: "简体中文", source: include_str!("i18n/zh.tsv"), plural: plural_en, plural_forms: 2, catalog: OnceLock::new() },
+    // Traditional Chinese (Taiwan), with Taiwanese CAD terms. Listed after `zh` so a bare `zh` or
+    // `zh-CN` keeps Simplified Chinese; `zh-TW`, `zh-HK`, `zh-MO` and `zh-Hant` select it.
+    Language {
+        code: "zh-TW", name: "繁體中文", source: include_str!("i18n/zh_tw.tsv"), plural: plural_en, plural_forms: 2, catalog: OnceLock::new()
+    },
     // Italian integer plurals (CLDR `it`) follow the English rule: one (1), other.
     Language { code: "it", name: "Italiano", source: include_str!("i18n/it.tsv"), plural: plural_en, plural_forms: 2, catalog: OnceLock::new() },
     // Korean has one integer plural form and needs a Hangul-capable interface font.
@@ -369,6 +380,10 @@ fn resolve_locale(tag: &str, eligible: impl Fn(&Language) -> bool) -> Option<&'s
     let primary = parts.next()?;
     // Legacy tag for Hebrew.
     let primary = if primary.eq_ignore_ascii_case("iw") { "he" } else { primary };
+    // Traditional Chinese: the Hant script, or a region that writes it, even without `-TW`.
+    if primary.eq_ignore_ascii_case("zh") && is_traditional_chinese(base) {
+        return LANGUAGES.iter().filter(|l| eligible(l)).find(|l| l.code == "zh-TW").map(|l| l.code);
+    }
     if let Some(reg) = bcp47_region(parts)
         && let Some(exact) = LANGUAGES
             .iter()
@@ -378,6 +393,16 @@ fn resolve_locale(tag: &str, eligible: impl Fn(&Language) -> bool) -> Option<&'s
         return Some(exact.code);
     }
     LANGUAGES.iter().filter(|l| eligible(l)).find(|l| l.code.split('-').next().is_some_and(|p| p.eq_ignore_ascii_case(primary))).map(|l| l.code)
+}
+
+/// Whether a `zh` tag asks for Traditional characters: a `Hant` script subtag, or the Taiwan,
+/// Hong Kong or Macau region with no `Hans` script. Stops at extension/private-use singletons.
+fn is_traditional_chinese(base: &str) -> bool {
+    let subtags: Vec<&str> = base.split(['-', '_']).skip(1).take_while(|s| s.len() > 1).collect();
+    if subtags.iter().any(|s| s.eq_ignore_ascii_case("hant")) {
+        return true;
+    }
+    !subtags.iter().any(|s| s.eq_ignore_ascii_case("hans")) && subtags.iter().any(|s| ["tw", "hk", "mo"].iter().any(|r| s.eq_ignore_ascii_case(r)))
 }
 
 /// Extract the BCP 47 region subtag (2 ASCII letters or 3 ASCII digits) from subtags following the

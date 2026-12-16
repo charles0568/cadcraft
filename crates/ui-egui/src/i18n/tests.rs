@@ -339,7 +339,8 @@ fn assert_additional_locale_aliases() {
         ("ka", &["ka", "ka-GE", "ka_GE.UTF-8", "KA-ge", " ka-GE "]),
         ("ta", &["ta", "ta-IN", "ta_IN.UTF-8", "TA-in", " ta-LK ", "ta-SG", "ta_MY.UTF-8"]),
         ("nl", &["nl", "nl-NL", "nl_NL.UTF-8", "NL-nl", " nl-BE ", "nl_BE.UTF-8"]),
-        ("zh", &["zh", "zh-CN"]),
+        ("zh", &["zh", "zh-CN", "zh_CN.UTF-8", "zh-Hans", "zh-Hans-HK", "zh-SG"]),
+        ("zh-TW", &["zh-TW", "zh_TW.UTF-8", "zh-Hant", "zh-Hant-TW", "zh-HK", "zh_HK.UTF-8", "zh-MO", " ZH-tw "]),
     ] {
         for tag in tags {
             assert_eq!(locale_language(tag), Some(code), "{tag}");
@@ -625,7 +626,7 @@ fn dialogs_render_in_every_language_and_keep_their_source_ids() {
 #[test]
 fn interface_fonts_cover_every_letter_in_each_catalog() {
     for language in translated() {
-        let extra_font = ["ko", "zh", "ar", "he", "vi", "ka", "ta"].contains(&language.code);
+        let extra_font = ["ko", "zh", "zh-TW", "ar", "he", "vi", "ka", "ta"].contains(&language.code);
         if extra_font && !crate::theme::can_show(language.code) {
             continue;
         }
