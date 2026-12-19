@@ -1640,6 +1640,7 @@ fn fixture_font_bytes() -> Vec<u8> {
         metrics: 2,                 // hmtx matches the two metrics hhea declares
         fs_type: 0,                 // any use
         ink_box: [0, 0, 1000, 700], // the ring's box; the 700-unit cap height is the unit scale
+        family: None,
     })
 }
 
@@ -2906,6 +2907,46 @@ fn rotated_and_reversed_copies_of_a_curved_loop_fill_once() {
         sources: Vec::new(),
     });
     assert_eq!(loops_of(&h).len(), 2);
+}
+
+#[test]
+fn ar_conc_shows_stones_and_dots_on_a_small_object() {
+    // #3140: AR-CONC at scale 1 drew a few strokes 2.4 long several units apart, so a 4x4 square
+    // came out nearly blank. It now draws small closed stones (triangles) and dots.
+    let h = pattern_hatch("AR-CONC", 1.0, (0.0, 0.0, 4.0, 4.0));
+    let runs = crate::hatch::pattern_lines(&Drawing::new_imperial(), &h, &loops_of(&h), 0.0, None);
+    let strokes: Vec<&Vec<Vec2>> = runs.iter().filter(|r| r.len() == 2).collect();
+    let dots = runs.iter().filter(|r| r.len() == 1).count();
+    assert!(strokes.len() >= 12 && dots >= 12, "{} strokes, {dots} dots", strokes.len());
+    assert!(strokes.iter().all(|r| (r[1] - r[0]).len() < 0.8), "{strokes:?}");
+    // Every stroke well inside the square meets two others end to end: each stone is closed.
+    let inner = Bounds2::new(Vec2::new(1.0, 1.0), Vec2::new(3.0, 3.0));
+    let ends: Vec<Vec2> = strokes.iter().flat_map(|r| [r[0], r[1]]).collect();
+    let mut checked = 0;
+    for r in strokes.iter().filter(|r| inner.contains(r[0]) && inner.contains(r[1])) {
+        for p in [r[0], r[1]] {
+            assert_eq!(ends.iter().filter(|q| (**q - p).len() < 1e-9).count(), 2, "{p:?}");
+        }
+        checked += 1;
+    }
+    assert!(checked >= 3, "{checked}");
+}
+
+#[test]
+fn ar_conc_stones_do_not_cross() {
+    // The stones sit side by side: no stroke crosses another at a point inside both.
+    let h = pattern_hatch("AR-CONC", 1.0, (0.0, 0.0, 16.0, 16.0));
+    let runs = crate::hatch::pattern_lines(&Drawing::new_imperial(), &h, &loops_of(&h), 0.0, None);
+    let strokes: Vec<&Vec<Vec2>> = runs.iter().filter(|r| r.len() == 2).collect();
+    assert!(strokes.len() >= 100, "{}", strokes.len());
+    let side = |p: Vec2, q: Vec2, r: Vec2| (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+    let crosses =
+        |s: &[Vec2], t: &[Vec2]| side(s[0], s[1], t[0]) * side(s[0], s[1], t[1]) < -1e-12 && side(t[0], t[1], s[0]) * side(t[0], t[1], s[1]) < -1e-12;
+    for (i, s) in strokes.iter().enumerate() {
+        for t in &strokes[i + 1..] {
+            assert!(!crosses(s, t), "{s:?} crosses {t:?}");
+        }
+    }
 }
 
 #[test]
