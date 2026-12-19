@@ -1802,3 +1802,38 @@ menu	View	檢視
 	{n} in the working set	工作集中有 {n} 個
 	{n} more warnings; see the command line.	還有 {n} 則警告，請看指令行。
 	{property}: that value can't be used here.	{property}：這裡不能用這個值。
+	0 asks for the height each time text is placed; a fixed height is used for all text in the style.	高度為 0 時，每次放置文字都會詢問高度；設定固定高度時，此型式的所有文字都使用該高度。
+	A text style with this name already exists.	已經有同名的文字型式。
+	Base point	基準點
+	Big Font	大字體
+	Check Parallel	檢查平行
+	Current text style	目前的文字型式
+	Current text style: {style}	目前的文字型式：{style}
+	Effects	效果
+	Font Name	字型名稱
+	Font Style	字型樣式
+	List Fonts	列出字型
+	Match text orientation to layout	文字方向與配置相符
+	New Text Style	新文字型式
+	Not available yet: CADCraft doesn't keep this setting.	暫不可用：CADCraft 不會保存這項設定。
+	Oblique Angle	傾斜角度
+	Paper Text Height	圖紙文字高度
+	Regular	標準
+	Rename Drawing Objects...	更名圖面物件...
+	Reset	重設
+	Search fonts	搜尋字型
+	Size	大小
+	Source	來源
+	Style Name	型式名稱
+	Text Style	文字型式
+	The changes were not applied: {reason}	變更未套用：{reason}
+	The height must be a number, 0 or more.	高度必須是 0 或以上的數字。
+	The oblique angle must be between -85 and 85 degrees.	傾斜角度必須介於 -85 到 85 度之間。
+	The style was not renamed: {reason}	型式未更名：{reason}
+	The style {style} has been modified. Do you want to save your changes?	型式 {style} 已修改。要儲存變更嗎？
+	The width factor must be above 0 and at most 100.	寬度因子必須大於 0，且不超過 100。
+	Use Big Font	使用大字體
+	Vertical text isn't available yet.	垂直文字暫不可用。
+	Width Factor	寬度因子
+	{font} (not installed)	{font}（未安裝）
+	{style} (annotative)	{style}（註解性）

@@ -309,7 +309,12 @@ pub static LANGUAGES: [Language; 26] = [
     // Traditional Chinese (Taiwan), with Taiwanese CAD terms. Listed after `zh` so a bare `zh` or
     // `zh-CN` keeps Simplified Chinese; `zh-TW`, `zh-HK`, `zh-MO` and `zh-Hant` select it.
     Language {
-        code: "zh-TW", name: "繁體中文", source: include_str!("i18n/zh_tw.tsv"), plural: plural_en, plural_forms: 2, catalog: OnceLock::new()
+        code: "zh-TW",
+        name: "繁體中文",
+        source: include_str!("i18n/zh_tw.tsv"),
+        plural: plural_en,
+        plural_forms: 2,
+        catalog: OnceLock::new(),
     },
     // Italian integer plurals (CLDR `it`) follow the English rule: one (1), other.
     Language { code: "it", name: "Italiano", source: include_str!("i18n/it.tsv"), plural: plural_en, plural_forms: 2, catalog: OnceLock::new() },
