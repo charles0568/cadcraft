@@ -1852,3 +1852,6 @@ menu	View	檢視
 	Set Layout Area	設定配置區域
 	Show, move, resize and add the model area of every layout	顯示、移動、調整大小並新增每個配置的模型區域
 	Stay as they were read	保持讀入時的樣子
+	Change to ByLayer	改為依圖層
+	Copy Objects to New Layer	複製物件到新圖層
+	Show Menu Bar	顯示選單欄
