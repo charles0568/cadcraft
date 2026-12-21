@@ -1839,3 +1839,16 @@ menu	View	檢視
 	{style} (annotative)	{style}（註解性）
 	Image Frame	影像框
 	Locked	已鎖定
+	Become blocks	轉成圖塊
+	Become ordinary objects	轉成一般物件
+	Edit Selected Vertices	編輯選取的頂點
+	Edit Selected Vertices...	編輯選取的頂點...
+	Layout Areas	配置區域
+	Layout Mode	配置模式
+	Object color	物件顏色
+	Paste Image	貼上影像
+	Proxy objects made into blocks or ordinary objects are saved as those, not as the custom objects they were.	轉成圖塊或一般物件的代理物件，會照轉換後的樣子儲存，不再是原本的自訂物件。
+	Proxy objects of opened drawings	開啟圖面中的代理物件
+	Set Layout Area	設定配置區域
+	Show, move, resize and add the model area of every layout	顯示、移動、調整大小並新增每個配置的模型區域
+	Stay as they were read	保持讀入時的樣子

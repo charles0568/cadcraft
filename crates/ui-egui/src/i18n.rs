@@ -404,9 +404,35 @@ fn resolve_locale(tag: &str, eligible: impl Fn(&Language) -> bool) -> Option<&'s
     let primary = parts.next()?;
     // Legacy tag for Hebrew.
     let primary = if primary.eq_ignore_ascii_case("iw") { "he" } else { primary };
-    // Traditional Chinese: the Hant script, or a region that writes it, even without `-TW`.
-    if primary.eq_ignore_ascii_case("zh") && is_traditional_chinese(base) {
-        return LANGUAGES.iter().filter(|l| eligible(l)).find(|l| l.code == "zh-TW").map(|l| l.code);
+    if primary.eq_ignore_ascii_case("zh") {
+        let mut script = None;
+        let mut region = None;
+        for subtag in parts {
+            if subtag.len() == 1 {
+                break;
+            }
+            if subtag.len() == 4 && subtag.bytes().all(|b| b.is_ascii_alphabetic()) {
+                script = Some(subtag);
+            } else if (subtag.len() == 2 && subtag.bytes().all(|b| b.is_ascii_alphabetic()))
+                || (subtag.len() == 3 && subtag.bytes().all(|b| b.is_ascii_digit()))
+            {
+                region = Some(subtag);
+                break;
+            }
+        }
+        let target = if script.is_some_and(|s| s.eq_ignore_ascii_case("hans")) {
+            "zh"
+        } else if script.is_some_and(|s| s.eq_ignore_ascii_case("hant"))
+            || region.is_some_and(|r| r.eq_ignore_ascii_case("tw") || r.eq_ignore_ascii_case("hk") || r.eq_ignore_ascii_case("mo"))
+        {
+            "zh-TW"
+        } else {
+            "zh"
+        };
+        if let Some(exact) = LANGUAGES.iter().filter(|l| eligible(l)).find(|l| l.code == target) {
+            return Some(exact.code);
+        }
+        return LANGUAGES.iter().filter(|l| eligible(l)).find(|l| l.code == "zh").map(|l| l.code);
     }
     if let Some(reg) = bcp47_region(parts)
         && let Some(exact) = LANGUAGES
@@ -417,16 +443,6 @@ fn resolve_locale(tag: &str, eligible: impl Fn(&Language) -> bool) -> Option<&'s
         return Some(exact.code);
     }
     LANGUAGES.iter().filter(|l| eligible(l)).find(|l| l.code.split('-').next().is_some_and(|p| p.eq_ignore_ascii_case(primary))).map(|l| l.code)
-}
-
-/// Whether a `zh` tag asks for Traditional characters: a `Hant` script subtag, or the Taiwan,
-/// Hong Kong or Macau region with no `Hans` script. Stops at extension/private-use singletons.
-fn is_traditional_chinese(base: &str) -> bool {
-    let subtags: Vec<&str> = base.split(['-', '_']).skip(1).take_while(|s| s.len() > 1).collect();
-    if subtags.iter().any(|s| s.eq_ignore_ascii_case("hant")) {
-        return true;
-    }
-    !subtags.iter().any(|s| s.eq_ignore_ascii_case("hans")) && subtags.iter().any(|s| ["tw", "hk", "mo"].iter().any(|r| s.eq_ignore_ascii_case(r)))
 }
 
 /// Extract the BCP 47 region subtag (2 ASCII letters or 3 ASCII digits) from subtags following the
