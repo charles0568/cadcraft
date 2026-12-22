@@ -686,8 +686,8 @@
 	Select an arc or circle	選擇圓弧或圓
 	Select an arc.	選擇一段圓弧。
 	Select an object	選擇物件
-	Select an object to change	Select an object to change
-	Select an object to measure	Select an object to measure
+	Select an object to change	選擇要變更的物件
+	Select an object to measure	選擇要測量的物件
 	Add to Working Set	新增到工作集
 	Edit Reference In-Place	就地編輯參照
 	Reference Nesting Levels	參照巢狀級別
@@ -708,7 +708,7 @@
 	Select first line or arc	選擇第一條直線或圓弧
 	Select first object	選擇第一個物件
 	Select first point	指定第一點
-	Select nested objects to copy	Select nested objects to copy
+	Select nested objects to copy	選擇要複製的巢狀物件
 	Select object	選擇物件
 	Select object to dimension	選擇要標註的物件
 	Select object to divide	選擇要定數等分的物件
@@ -779,7 +779,7 @@
 	Specify base diameter	指定底面直徑
 	Specify base point	指定基點
 	Specify base point or displacement (drag with the middle mouse button for realtime pan)	指定基點或位移（按住滑鼠中鍵拖動以進行即時平移）
-	Specify base radius	Specify base radius
+	Specify base radius	指定底面半徑
 	Specify center of donut	指定圓環中心
 	Specify center of ellipse	指定橢圓中心
 	Specify center of polygon	指定多邊形中心
@@ -821,7 +821,7 @@
 	Specify first point on circle: _tan to	指定圓上的第一點: _tan 到
 	Specify first source point	指定第一個源點
 	Specify height	指定高度
-	Specify helix height	Specify helix height
+	Specify helix height	指定螺旋高度
 	Specify included angle	指定夾角
 	Specify insertion base point	指定插入基點
 	Specify insertion point	指定插入點
@@ -884,9 +884,9 @@
 	Specify third source point or <continue>	指定第三個源點或 <繼續>
 	Specify through point	指定通過點
 	Specify top diameter	指定頂面直徑
-	Specify top radius	Specify top radius
+	Specify top radius	指定頂面半徑
 	Specify total angle	指定總角度
-	Specify total length	Specify total length
+	Specify total length	指定總長度
 	Specify width for rectangles	指定矩形寬度
 	Sphere	球體
 	Spline	雲形線
@@ -1855,3 +1855,18 @@ menu	View	檢視
 	Change to ByLayer	改為依圖層
 	Copy Objects to New Layer	複製物件到新圖層
 	Show Menu Bar	顯示選單欄
+	Arc length	弧長
+	Base radius	底面半徑
+	Black	黑色
+	Delta Z	增量 Z
+	Drawing list	圖面清單
+	Included angle	夾角
+	Major radius	長軸半徑
+	Minor radius	短軸半徑
+	Not changed (edit them one reference at a time, in Edit Attributes): {tags}	沒有變更（請用「編輯屬性」一次改一個圖塊參照）：{tags}
+	Scroll tabs left	頁籤向左捲動
+	Scroll tabs right	頁籤向右捲動
+	Segment {n}	線段 {n}
+	Show object details when the cursor rests on an object	游標停在物件上時顯示物件詳細資料
+	Top radius	頂面半徑
+	Turns	圈數
