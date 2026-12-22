@@ -198,7 +198,7 @@ pub fn insert(app: &mut CadApp, item: &Item) {
 /// Close only the Library when present; otherwise restore it through the normal open path.
 pub(crate) fn toggle(app: &mut CadApp) -> Result<Value, String> {
     let panel = crate::docking::Panel::Library;
-    if app.ui.docking.layout.contains(&panel) {
+    if app.ui.docking.layout().contains(&panel) {
         crate::docking::command(app, false, &json!({ "operation": "close", "panel": panel.id() }))
     } else {
         open(app)

@@ -23,7 +23,10 @@ fn read(bytes: &[u8], _name: &str) -> Result<Drawing, String> {
 
 /// A library folder with two UB sections (their files hold their "radius") and one PFC.
 fn folder() -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("cadcraft-library-panel-{}", std::process::id()));
+    // One folder per call: the tests run at the same time, and each removes its own.
+    static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("cadcraft-library-panel-{}-{call}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     for (f, r) in [("UB/310UB40.dxf", "155"), ("UB/150UB14.dxf", "75"), ("PFC/100PFC.dxf", "50")] {
         let p = dir.join(f);
@@ -44,17 +47,17 @@ fn app(dir: &Path) -> CadApp {
 fn library_opens_under_the_tool_sets_and_toggles() {
     let dir = folder();
     let mut app = app(&dir);
-    assert!(!app.ui.docking.layout.contains(&Panel::Library));
+    assert!(!app.ui.docking.layout().contains(&Panel::Library));
     app.cmdline("LIBRARY");
-    assert!(app.ui.docking.layout.contains(&Panel::Library), "typed LIBRARY opens the palette");
-    assert!(app.ui.docking.layout.floating.iter().all(|w| !w.contains(&Panel::Library)), "docked, not floating");
-    let layout = app.ui.docking.layout.clone();
+    assert!(app.ui.docking.layout().contains(&Panel::Library), "typed LIBRARY opens the palette");
+    assert!(app.ui.docking.layout().floating.iter().all(|w| !w.contains(&Panel::Library)), "docked, not floating");
+    let layout = app.ui.docking.layout().clone();
     app.run("ui.panel.library", Value::Null).unwrap();
-    assert_eq!(app.ui.docking.layout, layout, "an explicit open is idempotent");
+    assert_eq!(*app.ui.docking.layout(), layout, "an explicit open is idempotent");
     app.run("ui.toggle.library", Value::Null).unwrap();
-    assert!(!app.ui.docking.layout.contains(&Panel::Library));
+    assert!(!app.ui.docking.layout().contains(&Panel::Library));
     app.run("ui.toggle.library", Value::Null).unwrap();
-    assert!(app.ui.docking.layout.contains(&Panel::Library));
+    assert!(app.ui.docking.layout().contains(&Panel::Library));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
