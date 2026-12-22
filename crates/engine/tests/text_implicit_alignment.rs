@@ -28,6 +28,7 @@ fn same_geometry(a: &Drawing, b: &Drawing) {
 
 #[test]
 fn rejected_dwg_save_keeps_existing_file_and_unsaved_drawing() {
+    cadcraft_io::dwg_worker::allow_in_process();
     use cadcraft_engine::cmd::file::{IoHooks, set_io};
     use std::io::Write;
 
@@ -67,6 +68,7 @@ fn rejected_dwg_save_keeps_existing_file_and_unsaved_drawing() {
 
 #[test]
 fn reopened_implicit_text_keeps_grips_property_edits_and_undo() {
+    cadcraft_io::dwg_worker::allow_in_process();
     for (h, v) in
         [(HAlign::Left, VAlign::Bottom), (HAlign::Center, VAlign::Baseline), (HAlign::Right, VAlign::Top), (HAlign::Middle, VAlign::Baseline)]
     {
@@ -86,6 +88,8 @@ fn reopened_implicit_text_keeps_grips_property_edits_and_undo() {
                     style: "Standard".into(),
                     halign: h,
                     valign: v,
+                    backwards: false,
+                    upside_down: false,
                 }),
             )
             .unwrap();

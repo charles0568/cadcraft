@@ -19,6 +19,8 @@ fn text(h: HAlign, v: VAlign) -> Text {
         style: "Standard".into(),
         halign: h,
         valign: v,
+        backwards: false,
+        upside_down: false,
     }
 }
 
@@ -67,15 +69,18 @@ fn edit(d: &mut Drawing) {
 
 #[test]
 fn dwg_keeps_implicit_anchors_geometry_and_value_edits() {
+    cadcraft_io::dwg_worker::allow_in_process();
     for h in [HAlign::Left, HAlign::Center, HAlign::Right, HAlign::Middle] {
         for v in [VAlign::Baseline, VAlign::Bottom, VAlign::Middle, VAlign::Top] {
             if h == HAlign::Middle && v != VAlign::Baseline {
                 continue;
             }
             for flags in 0..4 {
-                let mut source = drawing(text(h, v));
-                source.text_styles[0].backwards = flags & 1 != 0;
-                source.text_styles[0].upside_down = flags & 2 != 0;
+                let (backwards, upside_down) = (flags & 1 != 0, flags & 2 != 0);
+                // A text is drawn by its own flags; its style's are the default for new texts.
+                let mut source = drawing(Text { backwards, upside_down, ..text(h, v) });
+                source.text_styles[0].backwards = backwards;
+                source.text_styles[0].upside_down = upside_down;
                 let mut edited_source = source.clone();
                 edit(&mut edited_source);
                 for version in Version::ALL {
@@ -104,6 +109,7 @@ fn dwg_keeps_implicit_anchors_geometry_and_value_edits() {
 
 #[test]
 fn dwg_refuses_missing_two_point_alignment_but_keeps_explicit_endpoints() {
+    cadcraft_io::dwg_worker::allow_in_process();
     for h in [HAlign::Aligned, HAlign::Fit] {
         let source = drawing(text(h, VAlign::Baseline));
         for version in Version::ALL {
@@ -123,6 +129,7 @@ fn dwg_refuses_missing_two_point_alignment_but_keeps_explicit_endpoints() {
 
 #[test]
 fn dwg_keeps_authored_ordinary_alignment_points() {
+    cadcraft_io::dwg_worker::allow_in_process();
     for (h, v) in
         [(HAlign::Left, VAlign::Bottom), (HAlign::Center, VAlign::Baseline), (HAlign::Right, VAlign::Top), (HAlign::Middle, VAlign::Baseline)]
     {
@@ -160,6 +167,7 @@ fn dxf_keeps_absent_alignment_points() {
 
 #[test]
 fn entity_inspection_keeps_the_authored_optional_point() {
+    cadcraft_io::dwg_worker::allow_in_process();
     let source = drawing(text(HAlign::Right, VAlign::Top));
     let entity = source.model.iter().next().unwrap();
     let (kind, tags) = cadcraft_io::entity_groups(&source, entity);
@@ -202,6 +210,7 @@ fn texts(d: &Drawing) -> Vec<&Text> {
 
 #[test]
 fn invented_endpoint_changes_future_value_edits() {
+    cadcraft_io::dwg_worker::allow_in_process();
     for h in [HAlign::Aligned, HAlign::Fit] {
         let mut t = text(h, VAlign::Baseline);
         let mut implicit = drawing(t.clone());
@@ -230,11 +239,13 @@ fn insert(block: &str) -> Insert {
         rows: 1,
         col_spacing: 0.0,
         row_spacing: 0.0,
+        clip: None,
     }
 }
 
 #[test]
 fn xref_contents_do_not_block_host_export() {
+    cadcraft_io::dwg_worker::allow_in_process();
     let mut d = drawing(text(HAlign::Left, VAlign::Baseline));
     let mut external = Block::new("External");
     external.xref_path = Some("external.dxf".into());
@@ -259,6 +270,7 @@ fn xref_contents_do_not_block_host_export() {
 
 #[test]
 fn uncommitted_refedit_objects_do_not_block_export() {
+    cadcraft_io::dwg_worker::allow_in_process();
     let mut d = Drawing::new_metric();
     let mut block = Block::new("Tag");
     let original = d.new_handle();
@@ -267,6 +279,7 @@ fn uncommitted_refedit_objects_do_not_block_export() {
     let handle = d.add(&Space::Model, Common { visible: false, ..Default::default() }, EntityKind::Insert(insert("Tag"))).unwrap();
     let copy = d.add(&Space::Model, Common::default(), EntityKind::Text(text(HAlign::Fit, VAlign::Baseline))).unwrap();
     d.refedit = Some(cadcraft_doc::RefEdit {
+        instance: 0,
         block: "Tag".into(),
         insert: handle,
         insert_was_visible: true,
@@ -275,6 +288,8 @@ fn uncommitted_refedit_objects_do_not_block_export() {
         items: vec![cadcraft_doc::WorkItem { copy, source: Some(original) }],
         ghosts: vec![],
         released: vec![],
+        path: vec![],
+        xref: None,
     });
     for version in Version::ALL {
         let back = reopen(&d, "during-edit.dwg", version, false);
@@ -294,6 +309,7 @@ fn uncommitted_refedit_objects_do_not_block_export() {
 
 #[test]
 fn emitted_text_records_reject_missing_endpoints_and_nonfinite_implicit_anchors() {
+    cadcraft_io::dwg_worker::allow_in_process();
     let mut cases = vec![text(HAlign::Aligned, VAlign::Baseline), text(HAlign::Fit, VAlign::Baseline)];
     for coordinate in 0..3 {
         for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
@@ -347,6 +363,7 @@ fn emitted_text_records_reject_missing_endpoints_and_nonfinite_implicit_anchors(
 
 #[test]
 fn dwg_resolves_text_records_in_blocks_layouts_and_attributes() {
+    cadcraft_io::dwg_worker::allow_in_process();
     let mut d = drawing(text(HAlign::Left, VAlign::Bottom));
     d.add(&Space::Paper("Layout1".into()), Common::default(), EntityKind::Text(text(HAlign::Left, VAlign::Bottom))).unwrap();
     let mut block = Block::new("Anchors");
