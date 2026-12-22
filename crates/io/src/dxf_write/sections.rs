@@ -1,5 +1,5 @@
 use super::assoc::std_assoc_refs;
-use super::blocks::{arrow_block_entities, dim_block_entities, dim_block_plan, reuse_handles, table_block_entities};
+use super::blocks::{arrow_block_entities, dim_block_plan, reuse_handles, table_block_entities};
 use super::common::annotative_xdata;
 use super::ctx::{AssocObj, Ctx};
 use super::entity::{entity, hatch_reactors};
@@ -11,15 +11,21 @@ use super::{
     Space, TableStyle, Tag, Ucs, Vec2, Vec3, Version, W, dxf_ext,
 };
 use super::{entity_handles, structural_start};
+use cadcraft_render::dim_block_entities;
 
 struct TableWritePlan<'a> {
     d: &'a Drawing,
     version: Version,
     cx: &'a mut Ctx,
     ext: cadcraft_geom::Bounds2,
+    /// The most dash elements a linetype is written with (a DWG's count is one byte); `None`
+    /// writes every element.
+    max_dashes: Option<usize>,
 }
 
-fn write_tables(w: &mut W, plan: TableWritePlan<'_>) -> HashMap<String, String> {
+/// The tables; the LTYPE handles by upper-case name, and how many linetypes were written with
+/// only their first `plan.max_dashes` elements.
+fn write_tables(w: &mut W, plan: TableWritePlan<'_>) -> (HashMap<String, String>, usize) {
     let d = plan.d;
     let version = plan.version;
     let cx = plan.cx;
@@ -32,8 +38,13 @@ fn write_tables(w: &mut W, plan: TableWritePlan<'_>) -> HashMap<String, String> 
     // in the STYLE table below: (tag position, style name, is a shape) are filled in there.
     let mut ltype_handles: HashMap<String, String> = HashMap::new();
     let mut ltype_style_refs: Vec<(usize, Option<String>, bool)> = Vec::new();
+    let mut linetypes_cut = 0usize;
     let th = table_head(w, "LTYPE", d.linetypes.len());
     for lt in &d.linetypes {
+        let pattern = plan.max_dashes.and_then(|max| lt.pattern.get(..max)).unwrap_or(&lt.pattern);
+        if pattern.len() < lt.pattern.len() {
+            linetypes_cut = linetypes_cut.saturating_add(1);
+        }
         let h = record_head(w, "LTYPE", &th, "AcDbLinetypeTableRecord");
         ltype_handles.entry(lt.name.to_ascii_uppercase()).or_insert(h.clone());
         cx.ltypes.entry(lt.name.to_ascii_uppercase()).or_insert(h);
@@ -41,9 +52,9 @@ fn write_tables(w: &mut W, plan: TableWritePlan<'_>) -> HashMap<String, String> 
         w.i(70, if crate::dxf_xref::dependent(&lt.name) { 48 } else { 0 });
         w.s(3, &lt.description);
         w.i(72, 65);
-        w.i(73, lt.pattern.len() as i64);
-        w.f(40, lt.pattern_length());
-        for el in &lt.pattern {
+        w.i(73, pattern.len() as i64);
+        w.f(40, pattern.iter().map(|el| el.length.abs()).sum());
+        for el in pattern {
             w.f(49, el.length);
             // 74: 2 = text, 4 = shape, + 1 when the rotation is absolute (DXF Reference, LTYPE).
             let (kind, shape) = match (&el.text, el.shape) {
@@ -191,7 +202,7 @@ fn write_tables(w: &mut W, plan: TableWritePlan<'_>) -> HashMap<String, String> 
     }
     w.s(0, "ENDTAB");
     write_dimstyles(w, d, cx, version);
-    ltype_handles
+    (ltype_handles, linetypes_cut)
 }
 
 /// The LAYER table; when the drawing has layer states AutoCAD can hold, the table's extension
@@ -267,6 +278,7 @@ fn write_dimstyles(w: &mut W, d: &Drawing, cx: &mut Ctx, version: Version) {
             ucss: HashMap::new(),
             vport_ucs: Vec::new(),
             reactors: HashMap::new(),
+            xdicts: HashMap::new(),
         };
         for (field, code, kind) in dxf_ext::DIM_CODES {
             let Some(enc) = v.get(*field).and_then(|x| cx.encode(*kind, x)) else { continue };
@@ -337,7 +349,7 @@ fn write_header(w: &mut W, d: &Drawing, version: Version) -> usize {
     seed_pos
 }
 
-fn write_classes(w: &mut W, cx: &Ctx, every: &[&Entity]) {
+fn write_classes(w: &mut W, d: &Drawing, cx: &Ctx, every: &[&Entity], wipeout_vars: bool) {
     w.s(0, "SECTION");
     w.s(2, "CLASSES");
     let mut classes = vec![
@@ -361,13 +373,21 @@ fn write_classes(w: &mut W, cx: &Ctx, every: &[&Entity]) {
     if every.iter().any(|e| matches!(e.kind, EntityKind::Wipeout(_))) {
         classes.push(("WIPEOUT", "AcDbWipeout", 127, true));
     }
+    if wipeout_vars {
+        classes.push(("WIPEOUTVARIABLES", "AcDbWipeoutVariables", 0, false));
+    }
     if !cx.images.is_empty() {
         classes.push(("IMAGE", "AcDbRasterImage", 127, true));
         classes.push(("IMAGEDEF", "AcDbRasterImageDef", 0, false));
         classes.push(("IMAGEDEF_REACTOR", "AcDbRasterImageDefReactor", 1, false));
+    }
+    if cx.images.vars.is_some() {
         classes.push(("RASTERVARIABLES", "AcDbRasterVariables", 0, false));
     }
     classes.push(("SCALE", "AcDbScale", 0, false));
+    for (dxf_name, cpp) in cx.anno.classes(d) {
+        classes.push((dxf_name, cpp, 1153, false));
+    }
     for (dxf_name, cpp, proxy, is_entity) in classes {
         w.s(0, "CLASS");
         w.s(1, dxf_name);
@@ -397,6 +417,8 @@ fn write_entities(w: &mut W, d: &Drawing, ms_br: &str, ps_brs: &[(String, String
 struct LayoutWriteContext<'a> {
     drawing: &'a Drawing,
     dictionary: &'a str,
+    /// The drawing's UCSs by name, for each layout's named UCS.
+    ucs_names: &'a dxf_ext::UcsNames<'a>,
 }
 
 struct LayoutWriteData<'a> {
@@ -436,6 +458,16 @@ fn plot_layout_flags(page: &PageSetup, standard: bool, model: bool) -> i64 {
     kept | if page.lineweights { 128 } else { 0 } | if page.center { 4 } else { 0 } | if page.show_plot_styles { 2 } else { 0 }
 }
 
+/// A LAYOUT object's own flags (group 70 after AcDbLayout; DXF Reference, LAYOUT: 1 is the
+/// layout's PSLTSCALE and 2 its LIMCHECK, each the value while it is current): the bits the file
+/// had, else the drawing's PSLTSCALE, which CADCraft draws every layout with, and LIMCHECK off, as
+/// CADCraft has no limits check. Other bits have no meaning in the Reference and are not written.
+fn layout_flags(d: &Drawing, kept: Option<i64>) -> i64 {
+    const PSLTSCALE: i64 = 1;
+    const LIMCHECK: i64 = 2;
+    kept.unwrap_or_else(|| if d.header.i64("PSLTSCALE", 1) != 0 { PSLTSCALE } else { 0 }) & (PSLTSCALE | LIMCHECK)
+}
+
 fn layout_obj(w: &mut W, context: LayoutWriteContext<'_>, data: LayoutWriteData<'_>) {
     let d = context.drawing;
     let layout_dict = context.dictionary;
@@ -447,7 +479,7 @@ fn layout_obj(w: &mut W, context: LayoutWriteContext<'_>, data: LayoutWriteData<
     w.s(330, layout_dict.to_string());
     w.s(100, "AcDbPlotSettings");
     write_plot_settings(w, d, page, data.model);
-    write_layout_data(w, d, data, view);
+    write_layout_data(w, d, context.ucs_names, data, view);
 }
 
 fn write_plot_settings(w: &mut W, d: &Drawing, page: &PageSetup, model: bool) {
@@ -540,7 +572,7 @@ fn write_plot_settings(w: &mut W, d: &Drawing, page: &PageSetup, model: bool) {
     }
 }
 
-fn write_layout_data(w: &mut W, d: &Drawing, data: LayoutWriteData<'_>, view: Option<(Vec2, f64)>) {
+fn write_layout_data(w: &mut W, d: &Drawing, ucs_names: &dxf_ext::UcsNames<'_>, data: LayoutWriteData<'_>, view: Option<(Vec2, f64)>) {
     let name = data.name;
     let tab = data.tab;
     let flags = data.flags;
@@ -568,7 +600,7 @@ fn write_layout_data(w: &mut W, d: &Drawing, data: LayoutWriteData<'_>, view: Op
     w.i(76, 0);
     w.s(330, brh);
     // The named UCS it is, only while its frame is still that record's (as for model space).
-    let named = u.and_then(|u| dxf_ext::named_ucs(&d.ucss, &u.name, u.origin, u.x_axis, u.y_axis));
+    let named = u.and_then(|u| ucs_names.named(&u.name, u.origin, u.x_axis, u.y_axis));
     if let Some(h) = named.and_then(|u| w.ucss.get(&u.name.to_ascii_uppercase())).cloned() {
         w.s(345, h);
     }
@@ -613,11 +645,13 @@ struct ObjectWritePlan<'a> {
     table_style_dict: &'a String,
     pstyle_dict: &'a String,
     scale_dict: &'a String,
+    /// The WIPEOUTVARIABLES object's handle and its frame flag (0 or 1), when the drawing sets WIPEOUTFRAME.
+    wipeout_vars: Option<(&'a String, i64)>,
     model_layout: &'a String,
     ms_br: &'a String,
     ps_brs: &'a [(String, String, &'a Layout)],
     layout_handles: &'a [String],
-    xrecords: &'a [(&'static str, String, Vec<String>)],
+    xrecords: &'a [(String, String, Vec<String>)],
     scales: &'a [(&'a cadcraft_doc::AnnoScale, String)],
     pstyles: &'a [(String, String)],
     table_styles: &'a [TableStyle],
@@ -633,6 +667,7 @@ fn write_layout_objects(w: &mut W, plan: &ObjectWritePlan<'_>) {
     let ms_br = plan.ms_br;
     let ps_brs = plan.ps_brs;
     let layout_handles = plan.layout_handles;
+    let ucs_names = dxf_ext::UcsNames::new(&d.ucss);
     w.s(0, "DICTIONARY");
     w.s(5, layout_dict.clone());
     w.s(330, root_dict.clone());
@@ -651,13 +686,13 @@ fn write_layout_objects(w: &mut W, plan: &ObjectWritePlan<'_>) {
     let model_page = PageSetup { plot_area: "extents".into(), scale_to_fit: true, ..PageSetup::default() };
     layout_obj(
         w,
-        LayoutWriteContext { drawing: d, dictionary: layout_dict },
+        LayoutWriteContext { drawing: d, dictionary: layout_dict, ucs_names: &ucs_names },
         LayoutWriteData {
             handle: model_layout,
             name: "Model",
             tab: 0,
             block_record: ms_br,
-            flags: 1,
+            flags: layout_flags(d, d.model_layout_flags),
             page: d.model_page.as_ref().unwrap_or(&model_page),
             view: None,
             ucs: None,
@@ -669,13 +704,13 @@ fn write_layout_objects(w: &mut W, plan: &ObjectWritePlan<'_>) {
         let h = layout_handles.get(i).cloned().unwrap_or_default();
         layout_obj(
             w,
-            LayoutWriteContext { drawing: d, dictionary: layout_dict },
+            LayoutWriteContext { drawing: d, dictionary: layout_dict, ucs_names: &ucs_names },
             LayoutWriteData {
                 handle: &h,
                 name: &l.name,
                 tab: i64::from(l.tab_order.max(1)),
                 block_record: brh,
-                flags: 1,
+                flags: layout_flags(d, l.flags),
                 page: &l.page,
                 view: l.view,
                 ucs: l.ucs.as_ref(),
@@ -702,6 +737,7 @@ fn write_root_group_objects(
     let pstyle_dict = plan.pstyle_dict;
     let scale_dict = plan.scale_dict;
     let xrecords = plan.xrecords;
+    let wipeout_vars = plan.wipeout_vars;
     w.s(0, "SECTION");
     w.s(2, "OBJECTS");
     w.s(0, "DICTIONARY");
@@ -714,8 +750,10 @@ fn write_root_group_objects(
     if !cx.images.is_empty() {
         w.s(3, "ACAD_IMAGE_DICT");
         w.s(350, cx.images.dict.clone());
+    }
+    if let Some((handle, _)) = &cx.images.vars {
         w.s(3, "ACAD_IMAGE_VARS");
-        w.s(350, cx.images.vars.clone());
+        w.s(350, handle);
     }
     w.s(3, "ACAD_LAYOUT");
     w.s(350, layout_dict.clone());
@@ -728,11 +766,15 @@ fn write_root_group_objects(
     w.s(3, "ACAD_TABLESTYLE");
     w.s(350, table_style_dict.clone());
     for (key, h, _) in xrecords {
-        w.s(3, *key);
+        w.s(3, key);
         w.s(350, h);
     }
     w.s(3, "ACAD_SCALELIST");
     w.s(350, scale_dict.clone());
+    if let Some((h, _)) = wipeout_vars {
+        w.s(3, "ACAD_WIPEOUT_VARS");
+        w.s(350, h.clone());
+    }
     w.s(0, "DICTIONARY");
     w.s(5, group_dict);
     w.s(330, root_dict.clone());
@@ -826,9 +868,19 @@ fn write_named_objects(w: &mut W, plan: &ObjectWritePlan<'_>) {
         }
     }
     scale_list(w, scales, scale_dict, root_dict);
+    // The wipeout frame flag (#3440): 0 no frame, 1 display frame.
+    if let Some((h, frame)) = plan.wipeout_vars {
+        w.s(0, "WIPEOUTVARIABLES");
+        w.s(5, h.clone());
+        w.group("ACAD_REACTORS", 330, &[root_dict]);
+        w.s(330, root_dict.clone());
+        w.s(100, "AcDbWipeoutVariables");
+        w.i(70, frame);
+    }
 }
 
-fn write_associative_objects(w: &mut W, cx: &Ctx) {
+fn write_associative_objects(w: &mut W, plan: &ObjectWritePlan<'_>) {
+    let cx = plan.cx;
     // Dimension associativity: extension dictionary + DIMASSOC per dimension.
     let mut assoc: Vec<(&Handle, &AssocObj)> = cx.assoc.iter().collect();
     assoc.sort_by_key(|(h, _)| **h);
@@ -843,6 +895,10 @@ fn write_associative_objects(w: &mut W, cx: &Ctx) {
         w.i(281, 1);
         w.s(3, "ACAD_DIMASSOC");
         w.s(360, a.handle.clone());
+        // An annotative dimension's contexts share the dictionary.
+        if let Some(o) = cx.anno.objs.get(dim) {
+            w.t.extend(crate::dxf_anno::xdict_entry(o));
+        }
         w.s(0, "DIMASSOC");
         w.s(5, a.handle.clone());
         w.group("ACAD_REACTORS", 330, &[&a.xdict]);
@@ -872,6 +928,17 @@ fn write_associative_objects(w: &mut W, cx: &Ctx) {
     }
 }
 
+/// The annotation scale contexts of annotative text, MText and dimensions.
+fn write_annotation_objects(w: &mut W, plan: &ObjectWritePlan<'_>) {
+    let mut annos: Vec<(&Handle, &crate::dxf_anno::Obj)> = plan.cx.anno.objs.iter().collect();
+    annos.sort_by_key(|(h, _)| **h);
+    for (h, o) in annos {
+        if let Some(e) = plan.d.entity(*h) {
+            w.t.extend(crate::dxf_anno::objects(plan.d, e, o, &|m| plan.cx.mleader_tags(plan.d, m)));
+        }
+    }
+}
+
 fn write_objects(w: &mut W, plan: ObjectWritePlan<'_>) {
     // Groups (members that still exist) and multileader styles.
     let group_owner = plan.group_dict.clone();
@@ -892,53 +959,164 @@ fn write_objects(w: &mut W, plan: ObjectWritePlan<'_>) {
         crate::dxf_layer_states::objects(&plan.cx.layer_states, &plan.d.layer_states, &refs)
     };
     w.t.extend(layer_states);
-    write_associative_objects(w, plan.cx);
+    write_associative_objects(w, &plan);
+    write_annotation_objects(w, &plan);
     write_layout_objects(w, &plan);
     // Raster image definitions.
     w.t.extend(crate::dxf_image::objects(&plan.cx.images, plan.root_dict));
     w.s(0, "ENDSEC");
 }
 
+/// The next free `*D` block name at or after `*D{n}`: free of the drawing's
+/// blocks and of preserved layout block names (`taken`, upper case) alike.
+fn fresh_dim_name(d: &Drawing, n: &mut usize, taken: &HashSet<String>) -> String {
+    let mut name = format!("*D{n}");
+    while d.block(&name).is_some() || taken.contains(&name.to_ascii_uppercase()) {
+        *n += 1;
+        name = format!("*D{n}");
+    }
+    *n += 1;
+    name
+}
+
+type DimDef = (String, String, Vec<Entity>);
+
+/// Whether `e` lies in a layout's paper space (a negative DIMLFAC applies there only). An object
+/// in a block definition is in no space, so it counts as model space: one `*D` block serves every
+/// insert of the definition. The renderer goes by the space of the insert instead, so for a
+/// dimension in a block inserted on a layout the two can differ.
+fn in_paper(d: &Drawing, e: &Entity) -> bool {
+    d.space_of(e.handle).is_some_and(|s| s.is_paper())
+}
+
+/// An annotative dimension's blocks, one per annotation scale (its default scale's is the
+/// dimension's own); `None` when it has no scales.
+fn annotative_dimension_blocks(
+    d: &Drawing,
+    e: &Entity,
+    n: &mut usize,
+    taken: &HashSet<String>,
+    w: &mut W,
+    (cx, dim_defs): (&mut Ctx, &mut Vec<DimDef>),
+) -> Option<Vec<String>> {
+    // Only dimensions have a block per scale (text and multileaders have none).
+    if !matches!(e.kind, EntityKind::Dimension(_)) {
+        return None;
+    }
+    let (scales, default) = crate::dxf_anno::scales(d, e);
+    let mut names = Vec::new();
+    for s in &scales {
+        let at = crate::dxf_anno::at_scale(e, s.factor());
+        let EntityKind::Dimension(sdm) = &at.kind else { continue };
+        let ents = dim_block_entities(d, sdm, &e.common.layer, in_paper(d, e));
+        let name = fresh_dim_name(d, n, taken);
+        dim_defs.push((name.clone(), w.h(), ents));
+        names.push(name);
+    }
+    cx.dim_blocks.insert(e.handle, names.get(default)?.clone());
+    Some(names)
+}
+
+/// The dimensions' anonymous blocks, and the blocks of each annotative dimension by scale (from
+/// The scales annotative text, MText and dimensions support that the drawing's scale list lacks
+/// (each context names its SCALE object, so they are added to the list written).
+fn missing_anno_scales(d: &Drawing, all_spaces: &[&EntityStore]) -> Vec<cadcraft_doc::AnnoScale> {
+    let mut extra: Vec<cadcraft_doc::AnnoScale> = Vec::new();
+    for e in all_spaces.iter().flat_map(|s| s.iter()).filter(|e| crate::dxf_anno::has_contexts(e)) {
+        for s in crate::dxf_anno::scales(d, e).0 {
+            let known = |x: &cadcraft_doc::AnnoScale| x.is_valid() && x.name.eq_ignore_ascii_case(&s.name);
+            if !d.scales.iter().any(known) && !extra.iter().any(known) && extra.len() < cadcraft_doc::MAX_SCALES {
+                extra.push(s);
+            }
+        }
+    }
+    extra
+}
+
+/// Plan the annotation scale contexts of annotative text, MText and dimensions: their objects in
+/// `cx.anno`, and the extension dictionaries made for them in `w.xdicts`.
+fn plan_anno_contexts(
+    d: &Drawing,
+    all_spaces: &[&EntityStore],
+    scales: &[(&cadcraft_doc::AnnoScale, String)],
+    anno_dim_blocks: &HashMap<Handle, Vec<String>>,
+    w: &mut W,
+    cx: &mut Ctx,
+) {
+    let scale_handle = |name: &str| scales.iter().find(|(s, _)| s.name.eq_ignore_ascii_case(name)).map(|(_, h)| h.clone());
+    for e in all_spaces.iter().flat_map(|s| s.iter()).filter(|e| crate::dxf_anno::has_contexts(e)) {
+        let xdict = cx.assoc.get(&e.handle).map(|a| a.xdict.clone());
+        let blocks = anno_dim_blocks.get(&e.handle).map(Vec::as_slice);
+        if let Some(o) = crate::dxf_anno::plan_one(d, e, scale_handle, xdict, blocks, || w.h()) {
+            if o.own_xdict {
+                w.xdicts.insert(e.handle, o.xdict.clone());
+            }
+            cx.anno.objs.insert(e.handle, o);
+        }
+    }
+}
+
+/// AutoCAD 2008, the 2007 format: `contexts`).
 fn dimension_block_definitions(
     d: &Drawing,
     all_spaces: &[&EntityStore],
-    dim_plan: &super::blocks::DimBlockPlan,
+    (dim_plan, contexts): (&super::blocks::DimBlockPlan, bool),
+    taken: &HashSet<String>,
     w: &mut W,
     cx: &mut Ctx,
-) -> Vec<(String, String, Vec<Entity>)> {
+) -> (Vec<DimDef>, HashMap<Handle, Vec<String>>) {
     let mut dim_defs = Vec::new();
+    let mut anno_dim_blocks: HashMap<Handle, Vec<String>> = HashMap::new();
     let mut n = 1;
     let mut reused_handles = std::collections::HashSet::new();
     for st in all_spaces {
         for e in st.iter() {
+            if contexts
+                && crate::dxf_anno::has_contexts(e)
+                && let Some(names) = annotative_dimension_blocks(d, e, &mut n, taken, w, (cx, &mut dim_defs))
+            {
+                anno_dim_blocks.insert(e.handle, names);
+                continue;
+            }
             if let EntityKind::Dimension(dm) = &e.kind {
                 let reused = dim_plan.reuse.get(&e.handle);
                 let ents: Vec<Entity>;
-                let name = match reused {
-                    // A dimension still linked to the block it was read with hasn't changed since
-                    // (edits drop the link, and the screen draws that block): the block is written
-                    // as read, so other programs show it as they drew it.
-                    Some(b) if !b.entities.is_empty() => {
-                        ents = b.entities.iter().map(|x| x.as_ref().clone()).collect();
-                        reused_handles.extend(ents.iter().map(|x| x.handle).filter(|h| h.0 != 0));
-                        b.name.clone()
-                    }
-                    Some(b) => {
-                        let mut fresh = dim_block_entities(d, dm, &e.common.layer);
+                // A dimension still linked to the block it was read with hasn't changed since
+                // (edits drop the link, and the screen draws that block): the block is written
+                // as read, so other programs show it as they drew it. A linked block whose
+                // name a layout holds is not reused under it (two definitions would clash):
+                // the dimension takes a fresh generated name instead.
+                let name = if let Some(b) = reused.filter(|b| !taken.contains(&b.name.to_ascii_uppercase())) {
+                    if b.entities.is_empty() {
+                        let mut fresh = dim_block_entities(d, dm, &e.common.layer, in_paper(d, e));
                         reuse_handles(&mut fresh, b, &mut reused_handles);
                         ents = fresh;
-                        b.name.clone()
+                    } else {
+                        ents = b.entities.iter().map(|x| x.as_ref().clone()).collect();
+                        reused_handles.extend(ents.iter().map(|x| x.handle).filter(|h| h.0 != 0));
+                        cx.dim_blocks_as_read.insert(e.handle);
                     }
-                    None => {
-                        ents = dim_block_entities(d, dm, &e.common.layer);
-                        let mut name = format!("*D{n}");
-                        while d.block(&name).is_some() {
-                            n += 1;
-                            name = format!("*D{n}");
-                        }
-                        n += 1;
-                        name
+                    cx.dim_block_props.insert(b.name.clone(), b.clone());
+                    b.name.clone()
+                } else if let Some(b) = reused {
+                    // The linked picture's name is held by a layout: keep its
+                    // contents (and as-read handling), only the name changes.
+                    if b.entities.is_empty() {
+                        let mut fresh = dim_block_entities(d, dm, &e.common.layer, in_paper(d, e));
+                        reuse_handles(&mut fresh, b, &mut reused_handles);
+                        ents = fresh;
+                    } else {
+                        ents = b.entities.iter().map(|x| x.as_ref().clone()).collect();
+                        reused_handles.extend(ents.iter().map(|x| x.handle).filter(|h| h.0 != 0));
+                        cx.dim_blocks_as_read.insert(e.handle);
                     }
+                    let new_name = fresh_dim_name(d, &mut n, taken);
+                    cx.dim_block_props.insert(new_name.clone(), b.clone());
+                    cx.dim_block_renames.insert(b.name.to_ascii_uppercase(), new_name.clone());
+                    new_name
+                } else {
+                    ents = dim_block_entities(d, dm, &e.common.layer, in_paper(d, e));
+                    fresh_dim_name(d, &mut n, taken)
                 };
                 let brh = w.h();
                 cx.dim_blocks.insert(e.handle, name.clone());
@@ -946,13 +1124,14 @@ fn dimension_block_definitions(
             }
         }
     }
-    dim_defs
+    (dim_defs, anno_dim_blocks)
 }
 
 fn arrow_block_definitions(
     d: &Drawing,
     every: &[&Entity],
     user_blocks: &[(String, String, &Block)],
+    taken: &HashSet<String>,
     w: &mut W,
     cx: &mut Ctx,
 ) -> Vec<(String, String, Vec<Entity>)> {
@@ -961,12 +1140,16 @@ fn arrow_block_definitions(
         arrow_names.extend([s.arrow_block.clone(), s.arrow_block1.clone(), s.arrow_block2.clone(), s.leader_arrow_block.clone()]);
     }
     for e in every {
-        if let EntityKind::Dimension(dm) = &e.kind {
-            for (k, v) in &dm.overrides {
-                let Some(f) = DimStyle::field_name(k).filter(|f| f.starts_with("arrowBlock") || *f == "leaderArrowBlock") else { continue };
-                if let Some(s) = dxf_ext::canonical(f, v).as_ref().and_then(|v| v.as_str()) {
-                    arrow_names.push(s.to_string());
-                }
+        // The arrowheads a dimension's or a leader's own overrides name.
+        let overrides = match &e.kind {
+            EntityKind::Dimension(dm) => &dm.overrides,
+            EntityKind::Leader(l) => &l.overrides,
+            _ => continue,
+        };
+        for (k, v) in overrides {
+            let Some(f) = DimStyle::field_name(k).filter(|f| f.starts_with("arrowBlock") || *f == "leaderArrowBlock") else { continue };
+            if let Some(s) = dxf_ext::canonical(f, v).as_ref().and_then(|v| v.as_str()) {
+                arrow_names.push(s.to_string());
             }
         }
     }
@@ -976,19 +1159,63 @@ fn arrow_block_definitions(
         if key.is_empty() || cx.arrows.contains_key(&key) {
             continue;
         }
-        if let Some((_, h, _)) = user_blocks.iter().find(|(n, _, _)| n.eq_ignore_ascii_case(name.trim())) {
+        // A request naming a block renamed for a layout collision points at the
+        // renamed user block under its new name, not at whatever occupies the
+        // canonical variant slot.
+        if let Some(new_name) = cx.block_renames.get(&key)
+            && let Some((_, h, _)) = user_blocks.iter().find(|(n, _, _)| n.eq_ignore_ascii_case(new_name))
+        {
+            cx.arrows.insert(key, h.clone());
+            continue;
+        }
+        // A user block under a preserved layout name is not reused for the arrow:
+        // the layout's record carries that name, so reusing it would write two.
+        if !taken.contains(&key)
+            && let Some((_, h, _)) = user_blocks.iter().find(|(n, _, _)| n.eq_ignore_ascii_case(name.trim()))
+        {
             cx.arrows.insert(key, h.clone());
             continue;
         }
         let Some((bname, kind)) = dxf_ext::arrow_block_name(&name) else { continue };
-        let existing = arrow_defs.iter().find(|(n, _, _)| n.eq_ignore_ascii_case(&bname)).map(|(_, h, _)| h.clone());
-        let existing = existing.or_else(|| user_blocks.iter().find(|(n, _, _)| n.eq_ignore_ascii_case(&bname)).map(|(_, h, _)| h.clone()));
-        let h = match existing {
-            Some(h) => h,
-            None => {
-                let h = w.h();
-                arrow_defs.push((bname, h.clone(), arrow_block_entities(kind)));
-                h
+        // The canonical spelling of a renamed block's name misses the rename map
+        // above (keyed by the original): look the canonical name up directly,
+        // so `Dot` finds the block `_DOT` was renamed to — and nothing else.
+        // No mapping means the canonical block (if any) is used as-is below.
+        if let Some(new_name) = cx.block_renames.get(&bname.to_ascii_uppercase())
+            && let Some((_, h, _)) = user_blocks.iter().find(|(n, _, _)| n.eq_ignore_ascii_case(new_name))
+        {
+            cx.arrows.insert(key, h.clone());
+            continue;
+        }
+        // A preserved layout name (_DOT and the like) is taken too: walk the
+        // trailing-underscore variants (which arrowhead parsing filters out —
+        // _DOT_ still reads back as Dot, where _DOT1 would read as
+        // ClosedFilled), reusing a variant an earlier request already defined
+        // instead of defining the same arrowhead twice under _DOT_ and _DOT__.
+        let h = {
+            let mut alloc = bname.clone();
+            let mut suffix = 0;
+            loop {
+                if let Some((_, h, _)) = arrow_defs.iter().find(|(n, _, _)| n.eq_ignore_ascii_case(&alloc)) {
+                    break h.clone();
+                }
+                // A user block is reused only at the canonical name: at a
+                // suffixed variant an unrelated user block (its `_DOT_`) must
+                // not become the arrow's geometry — the generated standard
+                // definition takes the next free variant instead.
+                if suffix == 0
+                    && !taken.contains(&alloc.to_ascii_uppercase())
+                    && let Some((_, h, _)) = user_blocks.iter().find(|(n, _, _)| n.eq_ignore_ascii_case(&alloc))
+                {
+                    break h.clone();
+                }
+                if !taken.contains(&alloc.to_ascii_uppercase()) && !user_blocks.iter().any(|(n, _, _)| n.eq_ignore_ascii_case(&alloc)) {
+                    let h = w.h();
+                    arrow_defs.push((alloc, h.clone(), arrow_block_entities(kind)));
+                    break h;
+                }
+                suffix += 1;
+                alloc = format!("{bname}{}", "_".repeat(suffix));
             }
         };
         cx.arrows.insert(key, h);
@@ -997,7 +1224,19 @@ fn arrow_block_definitions(
     arrow_defs
 }
 
-fn table_block_definitions(d: &Drawing, every: &[&Entity], w: &mut W, cx: &mut Ctx) -> Vec<(String, String, Vec<Entity>)> {
+fn table_block_definitions(
+    d: &Drawing,
+    every: &[&Entity],
+    ps_brs: &[(String, String, &Layout)],
+    w: &mut W,
+    cx: &mut Ctx,
+) -> Vec<(String, String, Vec<Entity>)> {
+    // Preserved layout block names share this namespace: a layout stored as
+    // *T1 must not collide with a generated table block of the same name
+    // (on reopen the table's geometry would route into the layout). Renamed
+    // user-block output names are reserved too, for the same reason.
+    let mut layout_names: HashSet<String> = ps_brs.iter().map(|(n, _, _)| n.to_ascii_uppercase()).collect();
+    layout_names.extend(cx.block_renames.values().map(|n| n.to_ascii_uppercase()));
     let mut table_defs = Vec::new();
     let mut tn = 1;
     for e in every {
@@ -1006,14 +1245,27 @@ fn table_block_definitions(d: &Drawing, every: &[&Entity], w: &mut W, cx: &mut C
                 continue;
             }
             let mut name = format!("*T{tn}");
-            while d.block(&name).is_some() {
+            while d.block(&name).is_some() || layout_names.contains(&name.to_ascii_uppercase()) {
                 tn += 1;
                 name = format!("*T{tn}");
             }
             tn += 1;
             let brh = w.h();
             cx.tables.insert(e.handle, (name.clone(), brh.clone()));
-            table_defs.push((name, brh, table_block_entities(d, t, &e.common.layer)));
+            let block = match cx.kept_table(d, t, &e.common.layer) {
+                // Copies of a table share what was kept, so the entities get handles of their own.
+                Some(k) => k
+                    .block
+                    .iter()
+                    .cloned()
+                    .map(|mut e| {
+                        e.handle = Handle(0);
+                        e
+                    })
+                    .collect(),
+                None => table_block_entities(d, t, &e.common.layer),
+            };
+            table_defs.push((name, brh, block));
         }
     }
 
@@ -1046,24 +1298,78 @@ fn plan_dimension_associations(d: &Drawing, all_spaces: &[&EntityStore], w: &mut
     }
 }
 
-/// The DWG bridge's DXF tags, declaring `version` in `$ACADVER`, with what `target` (the DWG
-/// version the bridge writes) has.
-/// `frozen_341`: see [`Ctx::frozen_341`].
-pub(super) fn tags_for(d: &Drawing, version: Version, target: Version, frozen_341: bool) -> Vec<Tag> {
-    tags_kept_for(d, version, target, frozen_341, true).0
+/// Renames for user blocks colliding with preserved layout names (see the
+/// call site): upper-case original name -> written name.
+fn renamed_user_blocks(d: &Drawing, layout_names: &HashSet<String>, dim_plan: &super::blocks::DimBlockPlan) -> HashMap<String, String> {
+    let mut block_renames: HashMap<String, String> = HashMap::new();
+    let mut taken_all: HashSet<String> = layout_names.iter().cloned().collect();
+    taken_all.extend(d.blocks.keys().map(|k| k.to_ascii_uppercase()));
+    for b in d.blocks.values() {
+        if b.name.is_empty() || dim_plan.skip.contains(&b.name.to_ascii_uppercase()) || !layout_names.contains(&b.name.to_ascii_uppercase()) {
+            continue;
+        }
+        // The suffix fits within the 255-byte block-name limit: the base is
+        // truncated on a char boundary to make room for it.
+        let fit = |suffix: &str| {
+            let room = 255usize.saturating_sub(suffix.len());
+            let mut base = b.name.clone();
+            if base.len() > room {
+                let mut cut = room;
+                while cut > 0 && !base.is_char_boundary(cut) {
+                    cut -= 1;
+                }
+                base.truncate(cut);
+            }
+            format!("{base}{suffix}")
+        };
+        let new_name = if crate::dxf_ext::arrow_block_name(&b.name).is_some() {
+            // Variants hang off the name's underscore-free core, so fitting
+            // one within the length limit can never eat into the arrow
+            // identity itself (a 255-byte `_DOT___…` must not become `_DO…`).
+            let core = b.name.trim_end_matches('_');
+            let mut k = 1usize;
+            loop {
+                let suffix = "_".repeat(k);
+                let room = 255usize.saturating_sub(suffix.len());
+                let mut base = core.to_string();
+                if base.len() > room {
+                    let mut cut = room;
+                    while cut > 0 && !base.is_char_boundary(cut) {
+                        cut -= 1;
+                    }
+                    base.truncate(cut);
+                }
+                let cand = format!("{base}{suffix}");
+                if !taken_all.contains(&cand.to_ascii_uppercase()) {
+                    break cand;
+                }
+                k += 1;
+            }
+        } else {
+            let mut i = 1u32;
+            while taken_all.contains(&fit(&i.to_string()).to_ascii_uppercase()) {
+                i += 1;
+            }
+            fit(&i.to_string())
+        };
+        taken_all.insert(new_name.to_ascii_uppercase());
+        block_renames.insert(b.name.to_ascii_uppercase(), new_name);
+    }
+    block_renames
 }
 
 /// The drawing's DXF tags, declaring `version` in `$ACADVER`, with what `target` (the version the
 /// file ends up in) has, and the foreign objects the file keeps, by their handles in the drawing.
 /// `bridge`: the text is for the DWG bridge, not a DXF file. The versions alone can't say so: an
-/// R2000 DWG is bridged from R2000 text.
+/// R2000 DWG is bridged from R2000 text. The bridge's linetypes keep at most
+/// [`super::DWG_MAX_LINETYPE_ELEMENTS`] elements; the last value counts those cut.
 pub(super) fn tags_kept_for(
     d: &Drawing,
     version: Version,
     target: Version,
     frozen_341: bool,
     bridge: bool,
-) -> (Vec<Tag>, std::collections::HashSet<Handle>) {
+) -> (Vec<Tag>, std::collections::HashSet<Handle>, usize) {
     // An in-place block edit in progress is not written: the drawing as before it.
     let committed = d.committed();
     let d: &Drawing = &committed;
@@ -1080,6 +1386,7 @@ pub(super) fn tags_kept_for(
         ucss: HashMap::new(),
         vport_ucs: Vec::new(),
         reactors: hatch_reactors(d),
+        xdicts: HashMap::new(),
     };
     // Pre-allocate handles for block records.
     let paper_layouts = d.paper_space_layouts();
@@ -1087,76 +1394,144 @@ pub(super) fn tags_kept_for(
     // Xrefs are saved as references: without their objects and the symbols that came with them.
     let saved_view = crate::dxf_xref::saved_view(d);
     let d = saved_view.as_ref().unwrap_or(d);
-    let ps_brs: Vec<(String, String, &Layout)> = paper_layouts
-        .iter()
-        .enumerate()
-        .map(|(i, l)| (if i == 0 { "*Paper_Space".to_string() } else { format!("*Paper_Space{}", i - 1) }, String::new(), *l))
-        .collect();
+    let ps_brs: Vec<(String, String, &Layout)> =
+        Layout::block_record_names(&paper_layouts).into_iter().zip(&paper_layouts).map(|(name, l)| (name, String::new(), *l)).collect();
     let ps_brs: Vec<(String, String, &Layout)> = ps_brs.into_iter().map(|(n, _, l)| (n, w.h(), l)).collect();
+    // Preserved layout block names are reserved for every generated-name
+    // allocator (dimensions, arrows, tables): emitting a second definition
+    // under one of these names would route its geometry into the layout on
+    // reopen.
+    let layout_names: HashSet<String> = ps_brs.iter().map(|(n, _, _)| n.to_ascii_uppercase()).collect();
+    // Layouts the writer emits under a different name than the one they
+    // stored (the active layout takes `*Paper_Space`, a collision gets a
+    // numbered fallback) map the written name back to their source name for
+    // foreign BLOCK/BLOCK_RECORD extras and retained-pointer roles. A source
+    // name another layout writes under, or the reserved `*Model_Space`, is
+    // not remapped.
+    let layout_sources: HashMap<String, String> = ps_brs
+        .iter()
+        .filter_map(|(written, _, l)| {
+            let source = l.block_name.as_deref().filter(|s| !s.is_empty())?;
+            let (written_up, source_up) = (written.to_ascii_uppercase(), source.to_ascii_uppercase());
+            (written_up != source_up && source_up != "*MODEL_SPACE" && !layout_names.contains(&source_up)).then_some((written_up, source_up))
+        })
+        .collect();
     let dim_plan = dim_block_plan(d);
+    let block_renames = renamed_user_blocks(d, &layout_names, &dim_plan);
     let mut user_blocks: Vec<(String, String, &Block)> = d
         .blocks
         .values()
         .filter(|b| !dim_plan.skip.contains(&b.name.to_ascii_uppercase()))
-        .map(|b| (b.name.clone(), String::new(), b.as_ref()))
+        .map(|b| {
+            let name = block_renames.get(&b.name.to_ascii_uppercase()).cloned().unwrap_or_else(|| b.name.clone());
+            (name, String::new(), b.as_ref())
+        })
         .collect();
     user_blocks.iter_mut().for_each(|b| b.1 = format!("{:X}", 0));
     let user_blocks: Vec<(String, String, &Block)> = user_blocks.into_iter().map(|(n, _, b)| (n, w.h(), b)).collect();
-    let mut cx = Ctx { paper_views: paper_views(d), target, frozen_341, modern_table_values: !bridge && version >= Version::R2007, ..Ctx::default() };
+    let mut cx =
+        Ctx { paper_views: paper_views(d), target, frozen_341, modern_table_values: !bridge && version >= Version::R2007, bridge, ..Ctx::default() };
+    cx.block_renames = block_renames;
     cx.block_records = user_blocks.iter().map(|(n, h, _)| (n.to_ascii_uppercase(), h.clone())).collect();
     let all_spaces: Vec<&EntityStore> = std::iter::once(&d.model).chain(d.layouts.iter().map(|l| &l.entities)).collect();
-    let mut dim_defs = dimension_block_definitions(d, &all_spaces, &dim_plan, &mut w, &mut cx);
+    // Annotation scale contexts (from AutoCAD 2008, the 2007 format). Not through the DWG bridge
+    // yet, which doesn't convert them (storytold/craft-libs#2005): a DWG keeps CADCraft's own
+    // record of the scales instead, as an older format does.
+    let contexts = target >= Version::R2007 && !bridge;
+    // Generated dimension names also stay clear of renamed user-block output
+    // names (a renamed `*D11` must not be reallocated to a dimension). The
+    // arrow allocator keeps the layout-only set: its variant walk must still
+    // find and reuse a renamed user arrow block under its variant name.
+    let alloc_taken: HashSet<String> = layout_names.iter().cloned().chain(cx.block_renames.values().map(|n| n.to_ascii_uppercase())).collect();
+    let (mut dim_defs, anno_dim_blocks) = dimension_block_definitions(d, &all_spaces, (&dim_plan, contexts), &alloc_taken, &mut w, &mut cx);
     // Every entity, including block contents (for arrows, tables and overrides).
     let every: Vec<&Entity> = all_spaces
         .iter()
         .flat_map(|s| s.iter().map(|e| e.as_ref()))
         .chain(d.blocks.values().flat_map(|b| b.entities.iter().map(|e| e.as_ref())))
         .collect();
-    let mut arrow_defs = arrow_block_definitions(d, &every, &user_blocks, &mut w, &mut cx);
-    let mut table_defs = table_block_definitions(d, &every, &mut w, &mut cx);
-    // Image definitions (IMAGEDEF objects) of raster images anywhere in the drawing.
-    cx.images = crate::dxf_image::plan(every.iter().copied(), || w.h());
+    // The dimension pictures just named are taken too: an arrowhead allocated under one of
+    // their names would be written twice (no user block can hold such a name, so the
+    // arrow walk's reuse of user blocks is unaffected).
+    let arrow_taken: HashSet<String> = layout_names.iter().cloned().chain(dim_defs.iter().map(|(n, _, _)| n.to_ascii_uppercase())).collect();
+    let mut arrow_defs = arrow_block_definitions(d, &every, &user_blocks, &arrow_taken, &mut w, &mut cx);
+    let mut table_defs = table_block_definitions(d, &every, &ps_brs, &mut w, &mut cx);
+    // Image definitions (IMAGEDEF objects) of raster images anywhere in the drawing, and the
+    // drawing's IMAGEFRAME, which the RASTERVARIABLES object holds.
+    let image_frame = d.header.get("IMAGEFRAME").map(|value| value.as_i64().unwrap_or(1));
+    cx.images = crate::dxf_image::plan(every.iter().copied(), image_frame, || w.h());
     cx.mlines = crate::dxf_mline::plan(d, every.iter().copied(), || w.h());
     plan_dimension_associations(d, &all_spaces, &mut w, &mut cx);
     let default_table_style = [TableStyle::default()];
     let table_styles: &[TableStyle] = if d.table_styles.is_empty() { &default_table_style } else { &d.table_styles };
     cx.table_styles = table_styles.iter().map(|s| (s.name.clone(), w.h())).collect();
+    cx.table_style_names = crate::dxf_ext::ByName::new(&cx.table_styles, |(n, _)| n);
     let default_mleader_style = [MLeaderStyle::default()];
     let mleader_styles: &[MLeaderStyle] = if d.mleader_styles.is_empty() { &default_mleader_style } else { &d.mleader_styles };
     cx.mleader_styles = mleader_styles.iter().map(|s| (s.name.clone(), w.h())).collect();
+    cx.mleader_style_names = crate::dxf_ext::ByName::new(&cx.mleader_styles, |(n, _)| n);
     let root_dict = w.h();
     let group_dict = w.h();
     let layout_dict = w.h();
     let table_style_dict = w.h();
     // CADCraft data in XRECORDs of the named object dictionary: (key, handle, text chunks).
-    let mut xrecords: Vec<(&str, String, Vec<String>)> = Vec::new();
+    let mut xrecords: Vec<(String, String, Vec<String>)> = Vec::new();
     // The drawing's own next handle: table records and objects are numbered above it, so
     // reading it back (instead of $HANDSEED) keeps their handles across saves (#495).
-    xrecords.push((dxf_ext::HANDSEED_KEY, w.h(), vec![format!("{:X}", d.handseed)]));
+    xrecords.push((dxf_ext::HANDSEED_KEY.into(), w.h(), vec![format!("{:X}", d.handseed)]));
     if let Some(name) = d.header.get("CMLEADERSTYLE").and_then(HVal::as_str) {
-        xrecords.push((dxf_ext::MLEADER_STYLE_KEY, w.h(), vec![name.to_string()]));
+        xrecords.push((dxf_ext::MLEADER_STYLE_KEY.into(), w.h(), vec![name.to_string()]));
     }
     let ucs_name = model_ucs(d).name;
     if !ucs_name.is_empty() {
-        xrecords.push((dxf_ext::UCS_NAME_KEY, w.h(), vec![ucs_name]));
+        xrecords.push((dxf_ext::UCS_NAME_KEY.into(), w.h(), vec![ucs_name]));
     }
     if let Some(chunks) = dxf_ext::constraint_chunks(&d.constraints, &d.parametric) {
-        xrecords.push((dxf_ext::CONSTRAINTS_KEY, w.h(), chunks));
+        xrecords.push((dxf_ext::CONSTRAINTS_KEY.into(), w.h(), chunks));
     }
     // Saved layer states: AutoCAD's dictionary holds those it can, CADCraft's record the others.
     cx.layer_states = crate::dxf_layer_states::Plan::new(&d.layer_states, || w.h());
     if let Some(chunks) = dxf_ext::layer_state_chunks(&crate::dxf_layer_states::own(&d.layer_states)) {
-        xrecords.push((dxf_ext::LAYER_STATES_KEY, w.h(), chunks));
+        xrecords.push((dxf_ext::LAYER_STATES_KEY.into(), w.h(), chunks));
     }
-    if let Some(chunks) = dxf_ext::plot_style_chunks(&d.plot_style_tables) {
-        xrecords.push((dxf_ext::PLOT_STYLES_KEY, w.h(), chunks));
+    for (n, chunks) in dxf_ext::plot_style_records(&d.plot_style_tables).into_iter().enumerate() {
+        xrecords.push((dxf_ext::plot_styles_key(n + 1), w.h(), chunks));
     }
-    if let Some(chunks) = dxf_ext::anno_chunks(d) {
-        xrecords.push((dxf_ext::ANNOTATION_KEY, w.h(), chunks));
+    if let Some(chunks) = dxf_ext::anno_chunks(d, contexts) {
+        xrecords.push((dxf_ext::ANNOTATION_KEY.into(), w.h(), chunks));
     }
     // The annotation scale list: the ACAD_SCALELIST dictionary of SCALE objects.
     let scale_dict = w.h();
-    let scales: Vec<(&cadcraft_doc::AnnoScale, String)> = d.scales.iter().filter(|s| s.is_valid()).map(|s| (s, w.h())).collect();
+    // Only a drawing that holds WIPEOUTFRAME (set, or read from a file) gets the object. The DXF
+    // Reference gives its flag two values, 0 (no frame) and 1 (display frame). "Shown but not
+    // plotted" (2) displays the frames, so it is written as 1: where a file keeps the third state
+    // is not documented. A file whose own object already says what the drawing holds, or what
+    // would be written for it, keeps that object instead (the kept objects are written back as
+    // read, with what other applications hung on them), so opening and saving it changes nothing.
+    let file_flag = d
+        .foreign
+        .objects
+        .iter()
+        .find(|o| o.kind == "WIPEOUTVARIABLES")
+        .and_then(|o| o.tags.iter().find(|t| t.code == 70))
+        .and_then(|t| t.value.trim().parse::<i64>().ok());
+    let wipeout_frame = d
+        .header
+        .get("WIPEOUTFRAME")
+        .and_then(HVal::as_i64)
+        .filter(|v| (0..=2).contains(v))
+        .filter(|v| file_flag != Some(*v))
+        .map(|v| v.min(1))
+        .filter(|flag| file_flag != Some(*flag));
+    let wipeout_handle = wipeout_frame.map(|_| w.h());
+    // Scales annotative objects support that the list lacks are added to it (each context names
+    // its SCALE object).
+    let extra_scales = if contexts { missing_anno_scales(d, &all_spaces) } else { Vec::new() };
+    let scales: Vec<(&cadcraft_doc::AnnoScale, String)> =
+        d.scales.iter().filter(|s| s.is_valid()).chain(extra_scales.iter()).map(|s| (s, w.h())).collect();
+    if contexts {
+        plan_anno_contexts(d, &all_spaces, &scales, &anno_dim_blocks, &mut w, &mut cx);
+    }
     // Plot style names used by layers and objects (Normal always), each a placeholder object; in
     // a drawing of named plot styles also those of the layers of saved layer states, which name
     // theirs by placeholder.
@@ -1180,9 +1555,10 @@ pub(super) fn tags_kept_for(
 
     let seed_pos = write_header(&mut w, d, version);
 
-    write_classes(&mut w, &cx, &every);
+    write_classes(&mut w, d, &cx, &every, wipeout_frame.is_some());
 
-    let ltype_handles = write_tables(&mut w, TableWritePlan { d, version, cx: &mut cx, ext: d.extents(&Space::Model) });
+    let max_dashes = bridge.then_some(super::DWG_MAX_LINETYPE_ELEMENTS);
+    let (ltype_handles, linetypes_cut) = write_tables(&mut w, TableWritePlan { d, version, cx: &mut cx, ext: d.extents(&Space::Model), max_dashes });
 
     // BLOCK_RECORD
     let th = table_head(&mut w, "BLOCK_RECORD", 1 + ps_brs.len() + user_blocks.len() + dim_defs.len() + arrow_defs.len() + table_defs.len());
@@ -1194,13 +1570,33 @@ pub(super) fn tags_kept_for(
         w.s(100, "AcDbBlockTableRecord");
         w.s(2, name);
         w.s(340, layout.unwrap_or("0"));
-        // User blocks: insertion units (70) and explodability (280).
+        // User blocks: insertion units (70), explodability (280), uniform scaling (281) and
+        // whether references are annotative (`AcadAnnotative` xdata: without it AutoCAD scales
+        // the references by their units instead of the annotation scale). Not in a DWG yet: the
+        // bridge drops the references' contexts, and the flag alone would have AutoCAD scale them
+        // by the annotation scale once more (storytold/craft-libs#2005).
         if let Some(b) = blk {
             w.i(70, i64::from(b.units));
             w.i(280, i64::from(b.explodable));
+            w.i(281, i64::from(b.scale_uniformly));
+            if b.annotative && !bridge {
+                annotative_xdata(w);
+            }
             if let Some(a) = &b.array {
                 w.s(1001, dxf_ext::APP);
-                w.xdata(dxf_ext::array_xdata(a));
+                // The stored source/replaced names follow the write-time renames
+                // (user blocks and dimension pictures alike), independently of
+                // the visible items, so ARRAYEDIT reset finds its source.
+                let mut a2 = a.clone();
+                let remap = |name: &str| {
+                    let up = name.to_ascii_uppercase();
+                    cx.block_renames.get(&up).or_else(|| cx.dim_block_renames.get(&up)).cloned().unwrap_or_else(|| name.to_string())
+                };
+                a2.source = remap(&a.source);
+                for item in &mut a2.replaced {
+                    item.block = remap(&item.block);
+                }
+                w.xdata(dxf_ext::array_xdata(&a2));
             }
         }
     };
@@ -1214,7 +1610,7 @@ pub(super) fn tags_kept_for(
     // A block with another name that a dimension was read with keeps its record's properties
     // (insertion units, explodability) as read (#3299).
     for (n, h, _) in &dim_defs {
-        br_rec(&mut w, h, n, None, super::blocks::kept_named_dim_block(d, n));
+        br_rec(&mut w, h, n, None, cx.dim_block_props.get(n).map(|b| b.as_ref()).or_else(|| super::blocks::kept_named_dim_block(d, n)));
     }
     for (n, h, _) in arrow_defs.iter().chain(table_defs.iter()) {
         br_rec(&mut w, h, n, None, None);
@@ -1281,7 +1677,8 @@ pub(super) fn tags_kept_for(
         // and base point as read (#3299); `*D` blocks are anonymous at the origin. A picture
         // regenerated into an empty read block is drawn in world coordinates, so it is at the
         // origin too.
-        let (desc, base, flags) = match super::blocks::kept_named_dim_block(d, n) {
+        let src = cx.dim_block_props.get(n).map(|b| b.as_ref()).or_else(|| super::blocks::kept_named_dim_block(d, n));
+        let (desc, base, flags) = match src {
             Some(b) => (b.description.as_str(), if b.entities.is_empty() { Vec3::ZERO } else { b.base }, i64::from(b.anonymous)),
             None => ("", Vec3::ZERO, 1),
         };
@@ -1308,6 +1705,7 @@ pub(super) fn tags_kept_for(
             table_style_dict: &table_style_dict,
             pstyle_dict: &pstyle_dict,
             scale_dict: &scale_dict,
+            wipeout_vars: wipeout_handle.as_ref().zip(wipeout_frame),
             model_layout: &model_layout,
             ms_br: &ms_br,
             ps_brs: &ps_brs,
@@ -1331,7 +1729,18 @@ pub(super) fn tags_kept_for(
     // no data store, so a solid whose geometry is only there is left out of it.
     // The DWG bridge keeps proxies in the DWG's own layout.
     let strings = bridge || version >= Version::R2007;
-    let kept = crate::dxf_raw::finish(&mut w.t, d, &w.reactors, version >= Version::R2013, target >= Version::R2013, strings);
+    let kept = crate::dxf_raw::finish(
+        &mut w.t,
+        d,
+        &w.reactors,
+        crate::dxf_raw::FinishOpts {
+            modern: version >= Version::R2013,
+            target_modern: target >= Version::R2013,
+            strings,
+            bridge,
+            renames: crate::dxf_raw::BlockRenames { user: &cx.block_renames, dim: &cx.dim_block_renames, layout: &layout_sources },
+        },
+    );
     // Kept constraint groups go in the order their reader expects: a DXF's own version. The
     // bridge's R2000 text is read as the version its kept groups came from when that is newer
     // (craft-dwg's `encode_kept_noted` declares it), so there they stay as read.
@@ -1342,9 +1751,9 @@ pub(super) fn tags_kept_for(
     crate::dxf_raw::render_settings_versions(&mut w.t, d.foreign.version.as_deref().and_then(Version::for_acadver), read_as);
     crate::dxf_raw::data_store(&mut w.t, d, target >= Version::R2013);
     add_class_instance_counts(&mut w.t, target);
-    mark_xrefs(&mut w.t, d);
+    mark_xrefs(&mut w.t, d, &cx.block_renames);
     plot_settings_compatibility(&mut w.t, target);
-    (w.t, kept)
+    (w.t, kept, linetypes_cut)
 }
 
 fn plot_settings_compatibility(tags: &mut Vec<Tag>, target: Version) {
@@ -1494,12 +1903,17 @@ fn add_class_instance_counts(tags: &mut Vec<Tag>, target: Version) {
 
 /// Xref blocks (DXF Reference, BLOCK): bit 4 of group 70 and the external drawing's path in
 /// group 1, set on the written BLOCK records of blocks that have an `xref_path`.
-fn mark_xrefs(tags: &mut [Tag], d: &Drawing) {
-    // Overlays add bit 8.
+fn mark_xrefs(tags: &mut [Tag], d: &Drawing, block_renames: &HashMap<String, String>) {
+    // Overlays add bit 8. Keys are the names blocks are written under (after
+    // any layout-collision rename), so the path lands on the renamed record,
+    // not on a layout holding the original name.
     let xrefs: HashMap<String, (&str, i64)> = d
         .blocks
         .values()
-        .filter_map(|b| Some((b.name.to_ascii_uppercase(), (b.xref_path.as_deref()?, if b.xref_overlay { 12 } else { 4 }))))
+        .filter_map(|b| {
+            let out = block_renames.get(&b.name.to_ascii_uppercase()).map(|n| n.to_ascii_uppercase()).unwrap_or_else(|| b.name.to_ascii_uppercase());
+            Some((out, (b.xref_path.as_deref()?, if b.xref_overlay { 12 } else { 4 })))
+        })
         .collect();
     if xrefs.is_empty() {
         return;

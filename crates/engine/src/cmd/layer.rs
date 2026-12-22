@@ -1,6 +1,9 @@
 //! Layers: LAYER (programmatic sub-ids, -LAYER prompts), layer tools (LAYMCUR, LAYISO, LAYOFF, LAYFRZ…).
 
+mod copy_to_layer;
+mod matching;
 mod prompts;
+mod setbylayer;
 mod state_prompts;
 
 use cadcraft_color::Color;
@@ -27,12 +30,26 @@ pub fn specs() -> Vec<CommandSpec> {
             .alias(&["clayer"])
             .params("{name}"),
         CommandSpec::new("layer.delete", "Delete Layer", run_delete).params("{name}"),
-        CommandSpec::new("laymcur", "Make Object's Layer Current", run_laymcur).params("{handles?}"),
-        CommandSpec::new("laymch", "Layer Match", run_laymch).menu(&["Format", "Layer Tools", "Layer Match"]).params("{handles?, layer}"),
+        CommandSpec::new("laymcur", "Make Object's Layer Current", run_laymcur)
+            .params("{handles?}")
+            .interactive(|_| Ok(Box::new(SelectRun::single("laymcur", "LAYMCUR", "Select an object on the layer to be made current")))),
+        CommandSpec::new("laymch", "Layer Match", run_laymch)
+            .menu(&["Format", "Layer Tools", "Layer Match"])
+            .params("{handles?, layer}")
+            .interactive(|_| Ok(Box::new(matching::LayerMatch::default()))),
+        CommandSpec::new("copytolayer", "Copy Objects to New Layer", copy_to_layer::run_copytolayer)
+            .alias(&["-copytolayer"])
+            .menu(&["Format", "Layer Tools", "Copy Objects to New Layer"])
+            .params("{handles?, layer, create?: bool (default true: a layer the drawing lacks is made from the current layer's settings), delta?: [dx,dy] | from?, to?: [x,y]} → {handles, layer, created, hidden (the layer is off or frozen), skipped}")
+            .interactive(|_| Ok(Box::new(copy_to_layer::CopyToLayer::default()))),
         CommandSpec::new("laycur", "Change to Current Layer", run_laycur)
             .menu(&["Format", "Layer Tools", "Change to Current Layer"])
             .params("{handles?}")
             .interactive(|_| Ok(Box::new(SelectRun::new("laycur", "LAYCUR")))),
+        CommandSpec::new("setbylayer", "Change to ByLayer", setbylayer::run_setbylayer)
+            .menu(&["Modify", "Change to ByLayer"])
+            .params("{handles?, properties?: [color, linetype, lineweight, transparency, plotStyle] (default all), byBlock?: bool (default true: ByBlock values too), includeBlocks?: bool (default true: the definitions of selected block references too; changing a shared definition also changes every instance of it, including instances that were not selected)}")
+            .interactive(|_| Ok(Box::new(setbylayer::SetByLayer::default()))),
         CommandSpec::new("layiso", "Isolate Layer", run_layiso).menu(&["Format", "Layer Tools", "Isolate Layer"]).params("{handles?}"),
         CommandSpec::new("layuniso", "Unisolate Layer", run_layuniso).menu(&["Format", "Layer Tools", "Unisolate Layer"]),
         CommandSpec::new("layfrz", "Freeze Layer", |s, p| set_obj_layers(s, p, |l| l.frozen = true))
@@ -192,7 +209,7 @@ fn loaded_linetype(d: &cadcraft_doc::Drawing, cmd: &str, p: &Value) -> Result<Op
     Ok(Some(t.name.clone()))
 }
 
-fn valid_name(n: &str) -> bool {
+pub(crate) fn valid_name(n: &str) -> bool {
     !n.trim().is_empty() && n.len() <= 255 && !n.chars().any(|c| c.is_control() || "<>/\\\":;?*|,=`".contains(c))
 }
 
@@ -251,6 +268,7 @@ fn run_set(s: &mut Session, p: &Value) -> Result<Value> {
     *l = updated;
     if let Some(nn) = new_name {
         l.name = nn.clone();
+        cadcraft_doc::foreign::Foreign::rename_shared(&mut d.foreign, &["LAYER"], &old, &nn);
         // Re-point entities in model space, every layout and every block definition.
         repoint(&mut d.model, &old, &nn);
         for layout in &mut d.layouts {
@@ -297,7 +315,7 @@ fn run_layerp(s: &mut Session, _p: &Value) -> Result<Value> {
     let d = s.doc_mut()?;
     let snap = d.header.str("CADCRAFT_LAYERP", "");
     let layers: Vec<Layer> = serde_json::from_str(&snap).map_err(|_| bad("layerp", "No previous layer state."))?;
-    d.layers = layers;
+    d.layers = layers.into();
     Ok(json!({"message": "Restored previous layer states."}))
 }
 
@@ -375,7 +393,7 @@ fn run_layuniso(s: &mut Session, _p: &Value) -> Result<Value> {
     let d = s.doc_mut()?;
     let snap = d.header.str("CADCRAFT_LAYISO", "");
     let layers: Vec<Layer> = serde_json::from_str(&snap).map_err(|_| bad("layuniso", "No isolated layers."))?;
-    d.layers = layers;
+    d.layers = layers.into();
     ok()
 }
 
@@ -833,6 +851,36 @@ mod tests {
         assert_eq!(s.doc().unwrap().proxy_layers, ["0", "A", "C", "C"]);
         s.execute("laydel", &json!({ "name": "C" })).unwrap();
         assert_eq!(graphics_layer(&s), "0");
+    }
+
+    /// The same for linetypes: PURGE keeps one only proxy graphics draw with, and RENAME takes
+    /// the graphics and the file's LTYPE order with it.
+    #[test]
+    fn linetypes_proxy_graphics_draw_with_are_in_use_and_renamed() {
+        let mut s = proxy_on_b();
+        for name in ["DASHED", "HIDDEN"] {
+            s.execute("linetype", &json!({ "load": name })).unwrap();
+        }
+        let d = s.doc_mut().unwrap();
+        d.proxy_linetypes = vec!["Continuous".into(), "DASHED".into(), "HIDDEN".into()];
+        let h = d.model.iter().find(|e| matches!(e.kind, cadcraft_doc::EntityKind::Unknown(_))).unwrap().handle;
+        d.modify_entity(h, |e| {
+            if let cadcraft_doc::EntityKind::Unknown(u) = &mut e.kind {
+                u.graphics[0].common.linetype = "DASHED".into();
+            }
+        })
+        .unwrap();
+        s.execute("purge", &json!({})).unwrap();
+        let d = s.doc().unwrap();
+        assert!(d.linetype("DASHED").is_some() && d.linetype("HIDDEN").is_none());
+        s.execute("rename", &json!({ "table": "linetype", "from": "DASHED", "to": "DASH2" })).unwrap();
+        let d = s.doc().unwrap();
+        let linetype = d.model.iter().find_map(|e| match &e.kind {
+            cadcraft_doc::EntityKind::Unknown(u) => Some(u.graphics[0].common.linetype.clone()),
+            _ => None,
+        });
+        assert_eq!(linetype.as_deref(), Some("DASH2"));
+        assert_eq!(d.proxy_linetypes, ["Continuous", "DASH2", "HIDDEN"]);
     }
 
     #[test]
