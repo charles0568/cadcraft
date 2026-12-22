@@ -143,6 +143,27 @@ fn two_line_angular_with_lines_ending_at_the_vertex() {
     assert!(lines.iter().all(|l| l[0].len() > 4.0 && l[0].len() < 6.0), "{lines:?}");
 }
 
+/// An arc location on a line, or a hair to either side of it, measures one of the two angles beside
+/// that line, never a reflex angle (issue #3474).
+#[test]
+fn two_line_angular_near_a_line_is_never_reflex() {
+    let st = DimStyle::default();
+    let mut a = dim(DimKind::Angular);
+    a.p13 = Vec3::new(-2.0, 0.0, 0.0);
+    a.p14 = Vec3::new(2.0, 0.0, 0.0);
+    a.defpt = Vec3::new(0.0, -2.0, 0.0);
+    a.p15 = Vec3::new(0.0, 2.0, 0.0);
+    for off in [0.0, 1e-13, 1e-11, 1e-10, 1e-9, 1e-8, 1e-3] {
+        for off in [off, -off] {
+            for p16 in [Vec3::new(1.0, off, 0.0), Vec3::new(-1.0, off, 0.0), Vec3::new(off, 1.0, 0.0), Vec3::new(off, -1.0, 0.0)] {
+                a.p16 = p16;
+                let g = dimension_geometry(&a, &st, 1.0);
+                assert!((g.measurement - FRAC_PI_2).abs() < 1e-9, "p16 at {p16:?}: measured {}", g.measurement);
+            }
+        }
+    }
+}
+
 fn polar(deg: f64, r: f64) -> Vec3 {
     let a = deg.to_radians();
     Vec3::new(r * a.cos(), r * a.sin(), 0.0)

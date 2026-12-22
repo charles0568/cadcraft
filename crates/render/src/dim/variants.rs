@@ -174,7 +174,13 @@ pub(super) fn draw_angular(config: &DimConfig<'_>, g: &mut DimGeometry, text_ang
         (v, leg1, leg2, d.p16.xy())
     };
     let r = vertex.dist(arc_pt).max(1e-9);
-    let arc = if cadcraft_geom::angle_in_sweep(vertex.angle_to(arc_pt), s, e) { Arc::new(vertex, r, s, e) } else { Arc::new(vertex, r, e, s) };
+    // Whether the arc runs counter-clockwise from leg 1 to leg 2. Two lines' legs already bound the
+    // angle that holds the arc location, so their own order decides: testing the location again,
+    // with another tolerance, turns the angle into its reflex when it lies just past a leg.
+    let turn = Vec2::from_angle(s).cross(Vec2::from_angle(e));
+    let forward =
+        if matches!(d.kind, DimKind::Angular3P) || turn == 0.0 { cadcraft_geom::angle_in_sweep(vertex.angle_to(arc_pt), s, e) } else { turn > 0.0 };
+    let arc = if forward { Arc::new(vertex, r, s, e) } else { Arc::new(vertex, r, e, s) };
     let sweep = ccw_sweep(arc.start, arc.end);
     g.measurement = sweep;
     // DIMAZIN 1 / 2 suppress leading / trailing zeros (DIMZIN's bits 4 / 8).
@@ -192,7 +198,7 @@ pub(super) fn draw_angular(config: &DimConfig<'_>, g: &mut DimGeometry, text_ang
     // the arc location is outside the leg 1 → leg 2 sweep the arc runs from leg 2 to
     // leg 1, and each leg keeps its own extension line, DIMSE1/2 and DIMBLK1/2.
     let (start, finish) = ((sp, -(sp - vertex).perp().normalized()), (ep, (ep - vertex).perp().normalized()));
-    let ((p1, dir1), (p2, dir2)) = if cadcraft_geom::angle_in_sweep(vertex.angle_to(arc_pt), s, e) { (start, finish) } else { (finish, start) };
+    let ((p1, dir1), (p2, dir2)) = if forward { (start, finish) } else { (finish, start) };
     if !st.suppress_ext1 {
         g.ext_n(ext_line(vertex + (p1 - vertex).normalized() * reach1.min(r), p1, st, k), false);
     }
