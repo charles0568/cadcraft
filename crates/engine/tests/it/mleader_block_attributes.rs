@@ -87,6 +87,7 @@ fn block_content_without_attributes_asks_nothing() {
 
 #[test]
 fn attributes_survive_dxf_and_dwg() {
+    cadcraft_io::dwg_worker::allow_in_process();
     let mut s = with_bubble();
     s.execute("mleader", &json!({"points": [[0, 0], [10, 5]], "block": "BUBBLE", "attributes": {"NUM": "12", "ITEM": "Z"}})).unwrap();
     let m = last_mleader(&s);

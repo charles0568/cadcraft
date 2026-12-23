@@ -56,6 +56,7 @@ pub(super) fn apply(s: &Session, k: EntityKind, c: &Content) -> Result<EntityKin
             rows: 1,
             col_spacing: 0.0,
             row_spacing: 0.0,
+            clip: None,
         };
         if *center {
             // Move the block so the centre of its extents lands on the anchor.
@@ -71,7 +72,7 @@ pub(super) fn apply(s: &Session, k: EntityKind, c: &Content) -> Result<EntityKin
         }
         // The block's attributes, placed like their definitions under the reference.
         if let Some(blk) = s.doc()?.block(&ins.block) {
-            ins.attribs = super::blocks::reference_attribs(blk, &ins, &c.attributes);
+            ins.attribs = super::blocks::reference_attribs(blk, &ins, &|_, ad| super::blocks::attedit::value_for(&c.attributes, &ad.tag));
         }
         m.text = None;
         m.block = Some(ins);
