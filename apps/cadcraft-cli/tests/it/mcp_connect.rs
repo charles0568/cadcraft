@@ -14,6 +14,9 @@ fn mcp(args: &[&str], input: &str) -> Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_cadcraft-cli"))
         .arg("mcp")
         .args(args)
+        // No settings folder: plain `mcp` can't find a window and serves headless, whatever the
+        // ArtCraft Launcher's switch says on this computer.
+        .env("CADCRAFT_CONFIG_DIR", "")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -33,12 +36,15 @@ fn replies(out: &Output) -> Vec<Value> {
 #[test]
 fn connect_without_address_fails_before_serving() {
     let input = format!("{INIT}\n{CIRCLE}\n");
-    for args in [&["--connect"][..], &["--connect", ""], &["--connect", "--foo"]] {
+    // clap names an unknown flag rather than the value it left missing.
+    for (args, named) in
+        [(&["--connect"][..], "--connect <HOST:PORT>"), (&["--connect", ""], "--connect <HOST:PORT>"), (&["--connect", "--foo"], "'--foo'")]
+    {
         let out = mcp(args, &input);
-        assert!(!out.status.success(), "{args:?} must exit non-zero");
+        assert_eq!(out.status.code(), Some(2), "{args:?} is a usage error");
         assert!(out.stdout.is_empty(), "{args:?} must not answer MCP requests: {}", String::from_utf8_lossy(&out.stdout));
         let err = String::from_utf8_lossy(&out.stderr);
-        assert!(err.contains("--connect needs HOST:PORT"), "{args:?}: {err}");
+        assert!(err.contains(named), "{args:?}: {err}");
     }
 }
 
@@ -57,10 +63,19 @@ fn no_connect_still_serves_headless() {
 fn connect_with_address_routes_to_that_endpoint() {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
     let addr = listener.local_addr().expect("local addr").to_string();
+    let port = listener.local_addr().expect("local addr").port();
+    // As the app does: write the session token, and prove holding it when the bridge says hello.
+    let token = cadcraft_mcp::control_token::issue(port).expect("issue token");
     let server = std::thread::spawn(move || {
         let (conn, _) = listener.accept().expect("accept");
         let mut reader = BufReader::new(conn.try_clone().expect("clone"));
         let mut line = String::new();
+        reader.read_line(&mut line).expect("read hello");
+        let hello: Value = serde_json::from_str(&line).expect("json hello");
+        assert_eq!(hello["method"], "hello", "the bridge says hello first: {line}");
+        let proof = cadcraft_mcp::control_token::server_proof(&token, hello["params"]["nonce"].as_str().unwrap_or_default());
+        writeln!(&conn, "{}", json!({"id": hello["id"], "ok": true, "result": {"proof": proof}})).expect("write proof");
+        line.clear();
         reader.read_line(&mut line).expect("read request");
         let req: Value = serde_json::from_str(&line).expect("json request");
         let reply = json!({"id": req["id"], "ok": true, "result": {"fixture": "loopback"}});
@@ -72,12 +87,15 @@ fn connect_with_address_routes_to_that_endpoint() {
     let out = mcp(&["--connect", &addr], &format!("{INIT}\n{call}\n"));
     assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
     let req = server.join().expect("server thread");
+    cadcraft_mcp::control_token::revoke(port);
     assert_eq!(req["method"], "ui.inspect");
     let r = replies(&out);
     let instructions = r.iter().find(|v| v["id"] == 1).and_then(|v| v["result"]["instructions"].as_str()).unwrap_or_default();
     assert!(instructions.contains(&format!("connected to CADCraft at {addr}")), "{instructions}");
     let text = r.iter().find(|v| v["id"] == 2).and_then(|v| v["result"]["content"][0]["text"].as_str()).unwrap_or_default();
     assert!(text.contains("loopback"), "{r:?}");
+    // Still served for one release, with the way forward on stderr.
+    assert!(String::from_utf8_lossy(&out.stderr).contains("`mcp --connect` is deprecated"));
 }
 
 #[test]
