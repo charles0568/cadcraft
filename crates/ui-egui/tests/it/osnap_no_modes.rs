@@ -15,7 +15,7 @@ fn harness() -> Harness<'static, CadApp> {
     s.execute("line", &json!({ "points": [[0, 0], [10, 0]] })).unwrap();
     let mut app = CadApp::new(s, Services::default());
     app.canvas.zoom_pending = false;
-    let mut h = Harness::builder().with_size(vec2(1400.0, 900.0)).build_ui_state(
+    let mut h = Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).with_size(vec2(1400.0, 900.0)).build_ui_state(
         |ui, app: &mut CadApp| {
             app.logic(ui.ctx());
             app.ui(ui);
