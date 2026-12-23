@@ -21,7 +21,7 @@ fn harness(pattern: &str, render: bool) -> (Harness<'static, CadApp>, Handle) {
     let mut app = CadApp::new(session, Services::default());
     app.ui.start_tab = false;
     app.canvas.zoom_pending = false;
-    let builder = Harness::builder().with_size(vec2(1200.0, 800.0));
+    let builder = Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).with_size(vec2(1200.0, 800.0));
     let builder = if render { builder.wgpu() } else { builder };
     let mut harness = builder.build_ui_state(
         |ui, app: &mut CadApp| {
