@@ -113,6 +113,7 @@ fn multiple_lines_on_and_off() {
 
 #[test]
 fn what_battman_makes_survives_dxf_and_dwg() {
+    cadcraft_io::dwg_worker::allow_in_process();
     let (mut s, ins) = session();
     s.execute(
         "battman",
