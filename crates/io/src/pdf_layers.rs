@@ -5,8 +5,8 @@
 //! turns the chosen layers off. The file on disk is never changed. The bytes are hostile: every
 //! failure is an error, never a panic.
 
-use hayro::hayro_syntax::Pdf;
-use hayro::hayro_syntax::object::{Array, Dict, Name, ObjRef, Object, ObjectIdentifier};
+use craft_pdf::syntax::Pdf;
+use craft_pdf::syntax::object::{Array, Dict, Name, ObjRef, Object, ObjectIdentifier};
 
 use crate::{IoError, Result};
 
@@ -81,7 +81,7 @@ fn read(pdf: &Pdf) -> Result<Option<Layers>> {
     for item in ocgs.raw_iter().take(MAX_LAYERS) {
         let Some(r) = item.as_obj_ref() else { continue };
         let Some(group) = xref.get::<Dict<'_>>(ObjectIdentifier::from(r)) else { continue };
-        let name = group.get::<hayro::hayro_syntax::object::String<'_>>(b"Name").map(|s| text(s.as_bytes())).unwrap_or_default();
+        let name = group.get::<craft_pdf::syntax::object::String<'_>>(b"Name").map(|s| text(s.as_bytes())).unwrap_or_default();
         let shown = if base_off { on.contains(&r) } else { !off.contains(&r) };
         groups.push((r, PdfLayer { name, on: shown }));
     }
@@ -304,7 +304,7 @@ mod tests {
 
     /// Pixels of the page drawn with `layers` visibility that are mostly red, mostly green.
     fn colours(bytes: &[u8]) -> (usize, usize) {
-        let r = crate::pdf_read::PdfFile::open(bytes).unwrap().render(1, 600).unwrap();
+        let r = crate::underlay_read::PdfFile::open(bytes).unwrap().render(1, 600).unwrap();
         let px = r.rgba.as_chunks::<4>().0;
         let red = px.iter().filter(|[r, g, b, a]| *a > 128 && *r > 150 && *g < 100 && *b < 100).count();
         let green = px.iter().filter(|[r, g, b, a]| *a > 128 && *g > 150 && *r < 100 && *b < 100).count();
@@ -623,7 +623,7 @@ mod tests {
         // The catalog went past object 5 instead of replacing the page (object 3).
         let update = String::from_utf8_lossy(off.get(pdf.len()..).unwrap_or_default()).into_owned();
         assert!(update.contains("6 0 obj") && !update.contains("\n3 0 obj"), "{update}");
-        let pdf_file = crate::pdf_read::PdfFile::open(&off).unwrap();
+        let pdf_file = crate::underlay_read::PdfFile::open(&off).unwrap();
         assert_eq!(pdf_file.page_count(), 1);
         let (w, h) = pdf_file.page_size_mm(1).unwrap();
         assert!((w - 209.9).abs() < 0.5 && (h - 297.0).abs() < 0.5, "the page keeps its size: {w} × {h}");
