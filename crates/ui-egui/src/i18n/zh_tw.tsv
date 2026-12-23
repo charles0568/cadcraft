@@ -363,6 +363,8 @@
 	Intersect	相交
 	Intersection	交點
 	Isolate	隔離
+	Invert Other Layer States	反轉其他圖層的狀態
+	Shift-click: invert this state on all other layers	Shift＋按一下：反轉其他所有圖層的這個狀態
 	Isolate Layer	隔離圖層
 	Isometric Drafting	等軸測製圖
 	Join	接合
