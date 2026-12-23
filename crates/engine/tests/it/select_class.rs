@@ -53,21 +53,21 @@ fn class_names_and_the_question_mark_list() {
     let mut s = Session::new();
     let (a, b, c) = three(&mut s);
     let d = s.doc().unwrap();
-    let mut lines = select_class(d, &Space::Model, "LINE");
+    let mut lines = select_class(d, &Space::Model, &[], "LINE");
     lines.sort();
     let mut want = vec![a, b];
     want.sort();
     assert_eq!(lines, want);
     // Properties name, any case.
-    assert_eq!(select_class(d, &Space::Model, "circle"), vec![c]);
-    assert_eq!(select_class(d, &Space::Model, " AcDbLine "), lines);
-    assert_eq!(select_class(d, &Space::Model, "*").len(), 3);
-    assert_eq!(classes_in(d, &Space::Model), vec![("CIRCLE".to_string(), 1), ("LINE".to_string(), 2)]);
+    assert_eq!(select_class(d, &Space::Model, &[], "circle"), vec![c]);
+    assert_eq!(select_class(d, &Space::Model, &[], " AcDbLine "), lines);
+    assert_eq!(select_class(d, &Space::Model, &[], "*").len(), 3);
+    assert_eq!(classes_in(d, &Space::Model, &[]), vec![("CIRCLE".to_string(), 1), ("LINE".to_string(), 2)]);
     // Paper space has none of them.
     let paper = s.doc().unwrap().layouts.first().map(|l| Space::Paper(l.name.clone()));
     if let Some(p) = paper {
-        assert!(select_class(d, &p, "*").is_empty());
-        assert!(classes_in(d, &p).is_empty());
+        assert!(select_class(d, &p, &[], "*").is_empty());
+        assert!(classes_in(d, &p, &[]).is_empty());
     }
 }
 
@@ -77,12 +77,15 @@ fn hidden_objects_escape_class_and_hostile_class_names_select_nothing() {
     let (a, b, _) = three(&mut s);
     s.execute("hideobjects", &json!({ "handles": [a.hex()] })).unwrap();
     let d = s.doc().unwrap();
-    assert_eq!(select_class(d, &Space::Model, "LINE"), vec![b]);
-    let classes = classes_in(d, &Space::Model);
+    assert_eq!(select_class(d, &Space::Model, &[], "LINE"), vec![b]);
+    let classes = classes_in(d, &Space::Model, &[]);
     assert!(classes.contains(&("LINE".to_string(), 1)), "{classes:?}");
+    // So do the objects on a layer frozen in the viewport the selection is made through.
+    let frozen = ["0".to_string()];
+    assert!(select_class(d, &Space::Model, &frozen, "*").is_empty() && classes_in(d, &Space::Model, &frozen).is_empty());
     // Hostile names: empty, huge, wildcard storms, control characters.
     for pat in [String::new(), "*".repeat(100_000), "*?".repeat(5_000) + "x", "\u{0}\u{7}\n".into(), "#".repeat(9)] {
-        let hs = select_class(d, &Space::Model, &pat);
+        let hs = select_class(d, &Space::Model, &[], &pat);
         assert!(!hs.contains(&a), "{} chars", pat.len());
     }
     // Typed at the prompt too: never a panic, the command keeps asking.

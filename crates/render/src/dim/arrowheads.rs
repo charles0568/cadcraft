@@ -1,4 +1,4 @@
-use super::*;
+use super::Vec2;
 
 /// The arrowheads drawn in code (DIMBLK names; our own geometry).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,6 +56,10 @@ impl Arrowhead {
     /// Ticks and obliques: the dimension line runs through the tip and extends by DIMDLE.
     pub fn is_tick(self) -> bool {
         matches!(self, Arrowhead::Oblique | Arrowhead::ArchTick | Arrowhead::Integral | Arrowhead::None)
+    }
+    /// Whether the arrowhead's outline is a sampled curve.
+    pub(crate) fn has_curved_outline(self) -> bool {
+        matches!(self, Self::DotBlank | Self::Origin | Self::Origin2 | Self::Integral)
     }
     /// How far back from the tip the dimension line stops (blank heads are not crossed).
     pub fn inset(self, size: f64) -> f64 {
