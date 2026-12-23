@@ -102,10 +102,11 @@ fn the_drawing_area_paints_the_chosen_colors() {
     let mut a = CadApp::new(session, Services::default());
     a.canvas.zoom_pending = false;
     a.ui.show_command_line = false;
-    a.ui.show_ucs_icon = false;
     a.ui.show_viewcube = false;
+    a.run("ui.toggle.ucsicon", json!({"on": false})).unwrap();
     a.run("options", json!({"theme": "dark", "systemCursor": false, "crosshairColor": "#ff0000", "gridMajorColor": "#008080"})).unwrap();
     let ctx = egui::Context::default();
+    cadcraft_ui_egui::framework::install_headless(&ctx);
     let (_, lines) = paint(&mut a, &ctx, pos2(640.0, 400.0));
     assert!(lines.contains(&RED), "the crosshair is drawn red");
     assert!(lines.contains(&TEAL), "the major grid lines are drawn teal");
@@ -124,7 +125,7 @@ fn the_drawing_area_paints_the_chosen_colors() {
 const SHOTS: &str = "CADCRAFT_OPTIONS_SHOTS";
 
 fn harness(app: CadApp) -> Harness<'static, CadApp> {
-    let builder = Harness::builder().with_size(egui::vec2(1400.0, 900.0));
+    let builder = Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).with_size(egui::vec2(1400.0, 900.0));
     let builder = if std::env::var_os(SHOTS).is_some() { builder.wgpu() } else { builder };
     let mut h = builder.build_ui_state(
         |ui, app: &mut CadApp| {
