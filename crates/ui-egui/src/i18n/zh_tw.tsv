@@ -1872,3 +1872,37 @@ menu	View	檢視
 	Show object details when the cursor rests on an object	游標停在物件上時顯示物件詳細資料
 	Top radius	頂面半徑
 	Turns	圈數
+	A sheet of the width and height you type	使用您輸入的寬度和高度的圖紙
+	All layouts	所有配置
+	Center the plotted model bounds on the printable area	將列印的模型範圍置中於可列印區域
+	Create a plot style table and use it here	建立列印型式表並用在這裡
+	Custom size	自訂大小
+	Distance from the printable area's lower-left corner; values range from −100000 to 100000 mm	與可列印區域左下角的距離；數值範圍為 −100000 到 100000 公釐
+	Every layout, in tab order (not the Model tab)	所有配置，依標籤順序（不含「模型」標籤）
+	Height (in)	高度（英吋）
+	Height (mm)	高度（公釐）
+	Looking for the printer {device}...	正在尋找印表機 {device}...
+	Looking for the system printers	正在尋找系統印表機
+	Model-space offset placement is not supported by SVG	SVG 不支援模型空間的偏移放置
+	Number of copies	份數
+	Offsets must be within ±100000 mm	偏移必須在 ±100000 公釐以內
+	Only this one	只有這一個
+	PDF on the paper chosen below	PDF，使用下方選擇的紙張
+	Paper units	圖紙單位
+	Paper units per drawing unit, or a ratio such as 1:50	每個圖形單位等於多少圖紙單位，或輸入比例，例如 1:50
+	Pick the window's corners in the drawing	在圖面中點選視窗的兩個角點
+	Plot objects with their transparency (PLOTTRANSPARENCYOVERRIDE can override it)	依物件的透明度列印（PLOTTRANSPARENCYOVERRIDE 可以覆寫）
+	Plot several sheets	列印多張圖紙
+	Remember this plot style table for Model	為「模型」記住這個列印型式表
+	Save these settings in the layout's page setup	將這些設定儲存到配置的頁面設定
+	Sent {target} to {device} (job {job})	已將 {target} 傳送到 {device}（工作 {job}）
+	The sheet as these settings plot it	依這些設定列印出來的圖紙
+	Type a paper size first	請先輸入紙張大小
+	Type a size from {min} to {max} in	請輸入 {min} 到 {max} 英吋之間的大小
+	Type a size from {min} to {max} mm	請輸入 {min} 到 {max} 公釐之間的大小
+	What one paper-space unit is on this layout	這個配置上一個圖紙空間單位的實際大小
+	Width (in)	寬度（英吋）
+	Width (mm)	寬度（公釐）
+	{n} layouts selected: a change applies to all of them	已選取 {n} 個配置：變更會套用到全部
+	{n} sheets	{n} 張圖紙
+	{n} sheets in one PDF, each with its own page setup (change them in the Page Setup Manager):	{n} 張圖紙合成一個 PDF，每張使用自己的頁面設定（可在頁面設定管理員中變更）：
