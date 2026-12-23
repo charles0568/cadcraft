@@ -126,7 +126,7 @@ fn settings(app: &CadApp, ui: &mut egui::Ui, action: &mut Option<(&'static str, 
     let default = app.session.doc().ok().map(|d| d.header.i64("LWDEFAULT", 25).clamp(0, 211) as u16);
     ui.add_enabled_ui(default.is_some(), |ui| {
         let shown = default.map_or_else(String::new, |v| name(Lineweight::Mm100(v), st.lwunits_mm));
-        let combo = craft_ui::ComboBox::from_id_salt("cc_lwdefault").selected_text(shown).width(120.0).show_ui(ui, |ui| {
+        let combo = egui::ComboBox::from_id_salt("cc_lwdefault").selected_text(shown).width(120.0).show_ui(ui, |ui| {
             for v in Lineweight::STANDARD {
                 if ui.selectable_label(default == Some(v), name(Lineweight::Mm100(v), st.lwunits_mm)).clicked() && default != Some(v) {
                     *action = Some(("setvar", json!({ "name": "LWDEFAULT", "value": v })));
