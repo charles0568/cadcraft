@@ -21,7 +21,7 @@ fn harness(render: bool) -> Harness<'static, CadApp> {
     app.ui.start_tab = false;
     app.run("layout.new", json!({ "name": "Sheet" })).unwrap();
     assert_eq!(tabs(&app), ["Layout1", "Layout2", "Sheet"]);
-    let builder = Harness::builder().with_size(vec2(1200.0, 760.0));
+    let builder = Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).with_size(vec2(1200.0, 760.0));
     let builder = if render { builder.wgpu() } else { builder };
     let mut h = builder.build_ui_state(
         |ui, app: &mut CadApp| {
