@@ -33,6 +33,8 @@ pub const MAX_PROFILES: usize = 64;
 const MAX_NAME: usize = 64;
 /// The largest profile file `import` reads.
 const MAX_FILE: u64 = 256 * 1024;
+/// The most room the named profiles take in the saved profile: each at most a profile file.
+pub(super) const MAX_SAVED_BYTES: usize = MAX_PROFILES * MAX_FILE as usize;
 /// The most settings one saved profile holds.
 const MAX_SETTINGS: usize = 512;
 /// The `format` of a profile file.
@@ -123,9 +125,19 @@ pub fn snapshot(app: &CadApp) -> Value {
     Value::Object(m)
 }
 
-/// Make `settings` the live settings: the defaults, then each setting that is still valid.
+/// Make `settings` the live settings: the defaults, then each setting that is still valid. The
+/// bars, panels and their layout are in no profile, so they stay (a plain reset brings them back).
 fn apply(app: &mut CadApp, settings: &Value) {
+    let layout = app.ui.clone();
     let _ = super::run_json(app, &json!({ "reset": true }));
+    let d = std::mem::replace(&mut app.ui, layout);
+    app.ui.theme = d.theme;
+    app.ui.animations = d.animations;
+    app.ui.save_format = d.save_format;
+    app.ui.save_version = d.save_version;
+    app.ui.system_cursor = d.system_cursor;
+    app.ui.system_title_bar = d.system_title_bar;
+    app.ui.history_lines = d.history_lines;
     let Some(obj) = settings.as_object() else { return };
     for (k, v) in obj.iter().take(MAX_SETTINGS) {
         if k == "reset" || NOT_IN_PROFILE.contains(&k.as_str()) {

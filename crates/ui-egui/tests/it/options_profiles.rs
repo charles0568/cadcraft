@@ -36,7 +36,9 @@ fn profiles_are_added_switched_renamed_deleted_exported_and_imported() {
     a.run("options", json!({"PICKBOX": 7, "modelBackground": "#ffffff"})).unwrap();
     a.run("options.profile", json!({"action": "add", "name": "Office"})).unwrap();
     a.run("options", json!({"PICKBOX": 3, "modelBackground": null})).unwrap();
+    a.ui.show_toolbar = false;
     a.run("options.profile", json!({"action": "set", "name": "office"})).unwrap();
+    assert!(!a.ui.show_toolbar, "the bars are in no profile");
     assert_eq!(a.profiles.current, "Office", "names match in any case");
     assert_eq!(a.session.settings.pickbox, 7.0);
     assert_eq!(a.options.model_background, Some(Color32::WHITE));
@@ -120,7 +122,7 @@ fn hostile_saved_profiles_are_capped_and_skipped() {
 const SHOTS: &str = "CADCRAFT_OPTIONS_SHOTS";
 
 fn harness(app: CadApp) -> Harness<'static, CadApp> {
-    let builder = Harness::builder().with_size(egui::vec2(1400.0, 900.0));
+    let builder = Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).with_size(egui::vec2(1400.0, 900.0));
     let builder = if std::env::var_os(SHOTS).is_some() { builder.wgpu() } else { builder };
     let mut h = builder.build_ui_state(
         |ui, app: &mut CadApp| {
