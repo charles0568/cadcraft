@@ -94,6 +94,7 @@ fn frame(app: &mut CadApp, ctx: &egui::Context) -> Vec<String> {
 fn the_title_shows_the_drawing_and_with_full_path_its_file() {
     let mut a = app();
     let ctx = egui::Context::default();
+    cadcraft_ui_egui::framework::install_headless(&ctx);
     assert_eq!(chrome::title_drawing(&a).as_deref(), Some("Drawing1.dwg"));
     assert_eq!(frame(&mut a, &ctx), ["CADCraft - Drawing1.dwg"]);
     assert!(frame(&mut a, &ctx).is_empty(), "sent only when it changes");
@@ -121,6 +122,7 @@ fn the_title_shows_the_drawing_and_with_full_path_its_file() {
 fn show_tooltips_and_their_delay_reach_egui() {
     let mut a = app();
     let ctx = egui::Context::default();
+    cadcraft_ui_egui::framework::install_headless(&ctx);
     frame(&mut a, &ctx);
     assert_eq!(ctx.global_style().interaction.tooltip_delay, 0.5);
     a.run("options", json!({"tooltipDelay": 2})).unwrap();
@@ -135,7 +137,7 @@ fn show_tooltips_and_their_delay_reach_egui() {
 const SHOTS: &str = "CADCRAFT_OPTIONS_SHOTS";
 
 fn harness(app: CadApp) -> Harness<'static, CadApp> {
-    let builder = Harness::builder().with_size(egui::vec2(1400.0, 900.0));
+    let builder = Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).with_size(egui::vec2(1400.0, 900.0));
     let builder = if std::env::var_os(SHOTS).is_some() { builder.wgpu() } else { builder };
     let mut h = builder.build_ui_state(
         |ui, app: &mut CadApp| {
