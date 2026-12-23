@@ -20,13 +20,14 @@ fn harness() -> (Harness<'static, CadApp>, Handle) {
     let mut app = CadApp::new(session, Services::default());
     app.ui.start_tab = false;
     app.canvas.zoom_pending = false;
-    let mut harness = Harness::builder().with_size(vec2(1200.0, 800.0)).build_ui_state(
-        |ui, app: &mut CadApp| {
-            app.logic(ui.ctx());
-            app.ui(ui);
-        },
-        app,
-    );
+    let mut harness =
+        Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).with_size(vec2(1200.0, 800.0)).build_ui_state(
+            |ui, app: &mut CadApp| {
+                app.logic(ui.ctx());
+                app.ui(ui);
+            },
+            app,
+        );
     harness.run_steps(5);
     (harness, h)
 }
