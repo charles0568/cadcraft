@@ -94,6 +94,7 @@ fn grip_colors_are_set_checked_and_survive_a_restart() {
 fn the_drawing_area_paints_grips_in_the_chosen_colors() {
     let mut a = app_with_selected_line();
     let ctx = egui::Context::default();
+    cadcraft_ui_egui::framework::install_headless(&ctx);
     let far = pos2(5.0, 795.0);
     // The first frame sizes the drawing area; zoom to the line in it.
     painted_rects(&mut a, &ctx, far);
@@ -119,7 +120,7 @@ fn the_drawing_area_paints_grips_in_the_chosen_colors() {
 const SHOTS: &str = "CADCRAFT_OPTIONS_SHOTS";
 
 fn harness(app: CadApp) -> Harness<'static, CadApp> {
-    let builder = Harness::builder().with_size(egui::vec2(1400.0, 900.0));
+    let builder = Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).with_size(egui::vec2(1400.0, 900.0));
     let builder = if std::env::var_os(SHOTS).is_some() { builder.wgpu() } else { builder };
     let mut h = builder.build_ui_state(
         |ui, app: &mut CadApp| {
