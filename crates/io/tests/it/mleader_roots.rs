@@ -26,6 +26,7 @@ fn two_landings() -> MLeader {
             line_spacing: 1.0,
             line_spacing_exact: false,
             columns: None,
+            background: None,
         }),
         style: "Standard".into(),
         arrow_size: 2.5,
@@ -80,12 +81,20 @@ fn a_root_without_lines_is_not_written_and_older_files_get_a_leader_per_line() {
     d.add(&Space::Model, Common::default(), EntityKind::MLeader(m.clone())).unwrap();
     let back = cadcraft_io::read_dxf(dxf_text(&d).as_bytes()).unwrap();
     assert_eq!(mleaders(&back)[0].roots.len(), 1, "a landing without leader lines is dropped");
-    // R2000 has no MULTILEADER: one LEADER per line, each ending at its own landing.
+    // R2000 has no MULTILEADER: one LEADER per line, each to its own landing. One of each landing's
+    // lines goes on along the dogleg, toward the text.
     let opts = cadcraft_io::SaveOptions { version: Some(cadcraft_io::Version::R2000), binary: false };
     let old = cadcraft_io::read_dxf(&cadcraft_io::write_with(&d, "x.dxf", &opts).unwrap()).unwrap();
-    let ends: Vec<Vec3> =
-        old.model.iter().filter_map(|e| if let EntityKind::Leader(l) = &e.kind { l.vertices.last().copied() } else { None }).collect();
-    assert_eq!(ends, vec![m.landing, m.landing, Vec3::new(40.0, 5.0, 0.0)]);
+    let paths: Vec<Vec<Vec3>> =
+        old.model.iter().filter_map(|e| if let EntityKind::Leader(l) = &e.kind { Some(l.vertices.clone()) } else { None }).collect();
+    let second = Vec3::new(40.0, 5.0, 0.0);
+    let to = |arm: &[Vec3], rest: &[Vec3]| [arm, rest].concat();
+    let want = [
+        to(&m.leaders[0], &[m.landing, m.landing + Vec3::new(m.dogleg, 0.0, 0.0)]),
+        to(&m.leaders[1], &[m.landing]),
+        to(&m.roots[0].leaders[0], &[second, second - Vec3::new(m.roots[0].dogleg, 0.0, 0.0)]),
+    ];
+    assert_eq!(paths, want);
 }
 
 /// A DXF file with one MULTILEADER record (`body`: group/value lines).
@@ -147,6 +156,7 @@ fn hostile_roots_do_not_panic() {
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn several_landings_survive_dwg() {
+    cadcraft_io::dwg_worker::allow_in_process();
     let mut d = Drawing::new_metric();
     let m = two_landings();
     d.add(&Space::Model, Common::default(), EntityKind::MLeader(m.clone())).unwrap();

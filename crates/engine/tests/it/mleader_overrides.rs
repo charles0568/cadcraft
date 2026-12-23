@@ -63,3 +63,19 @@ fn matchprop_copies_the_overrides() {
     let m = ml(&s, &b);
     assert_eq!((m.leader_color, m.text_color, m.text_frame), (Color::Index(3), Color::Index(5), true));
 }
+
+/// The keys a multileader takes are reported as taken, and a value of the shared `textColor` that is
+/// no colour is refused for a multileader only: a dimension ignores it.
+#[test]
+fn taken_keys_are_not_reported_as_ignored() {
+    let mut s = Session::new();
+    let m = s.execute("mleader", &json!({"points": [[0, 0], [5, 5]], "text": "A"})).unwrap()["handle"].clone();
+    let dim = s.execute("dimlinear", &json!({"p1": [0, 0], "p2": [10, 0], "at": [5, 5]})).unwrap()["handle"].clone();
+    let all = json!({"handles": [m], "leaderColor": 1, "leaderLinetype": "ByLayer", "leaderLineweight": 0.5, "textColor": 2, "textFrame": true, "blockColor": 3});
+    let r = s.execute("properties.set", &all).unwrap();
+    assert_eq!((&r["changed"], &r["ignored"]), (&json!(1), &json!([])));
+    let bad = json!("purple-ish");
+    assert!(s.execute("properties.set", &json!({"handles": [dim, m], "textColor": bad})).is_err());
+    let r = s.execute("properties.set", &json!({"handles": [dim], "textColor": bad, "leaderColor": 1})).unwrap();
+    assert_eq!(r["changed"], json!(0), "{r}");
+}

@@ -26,6 +26,7 @@ fn text_mleader() -> MLeader {
             line_spacing: 1.0,
             line_spacing_exact: false,
             columns: None,
+            background: None,
         }),
         arrow_size: 2.5,
         ..MLeader::default()
@@ -46,6 +47,7 @@ fn block_mleader() -> MLeader {
             rows: 1,
             col_spacing: 0.0,
             row_spacing: 0.0,
+            clip: None,
         }),
         ..MLeader::default()
     }
@@ -170,6 +172,7 @@ fn hostile_overrides_do_not_panic() {
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn overrides_survive_dwg() {
+    cadcraft_io::dwg_worker::allow_in_process();
     let mut d = drawing();
     let m = MLeader {
         leader_color: Color::Index(1),

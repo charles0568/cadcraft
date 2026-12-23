@@ -231,6 +231,7 @@ mod tests {
                 line_spacing: 1.0,
                 line_spacing_exact: false,
                 columns: None,
+                background: None,
             }),
             roots: vec![MLeaderRoot { landing: Vec3::new(12.0, 5.0, 0.0), dogleg: 1.0, leaders: vec![vec![Vec3::new(16.0, 0.0, 0.0)]] }],
             ..MLeader::default()

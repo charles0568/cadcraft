@@ -11,13 +11,23 @@ use cadcraft_doc::{Entity, Lineweight, MLeader, MText};
 use cadcraft_geom::{Mat3, Vec2};
 
 use super::blocks::insert;
-use super::draw::stroke_with;
+use super::draw::{claim_layer, common_layer, stroke_with};
 use super::text_entity::mtext;
 use super::{Builder, Ctx, Ink, default_lineweight, dim, ink};
 
-/// Draw `m` (of entity `e`) whose own colour, lineweight and linetype are `rgb`, `lw` and `lt`.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn draw(b: &mut Builder, ctx: &Ctx, e: &Entity, m: &MLeader, rgb: Ink, lw: f32, lt: Option<&cadcraft_doc::Linetype>, ltscale: f64) {
+/// The multileader's own properties, as drawn: what ByBlock in its parts stands for.
+pub(crate) struct Own<'a> {
+    pub rgb: Ink,
+    pub lw: f32,
+    pub lt: Option<&'a cadcraft_doc::Linetype>,
+    pub ltscale: f64,
+    /// Its transparency without its locked-layer fade, for its block content.
+    pub transparency: u8,
+}
+
+/// Draw `m` (of entity `e`), whose own properties are `x`.
+pub(crate) fn draw(b: &mut Builder, ctx: &Ctx, e: &Entity, m: &MLeader, x: &Own) {
+    let (rgb, lw, lt, ltscale) = (x.rgb, x.lw, x.lt, x.ltscale);
     let d = ctx.d;
     let layer_name = if e.common.layer == "0" { ctx.block_layer.as_deref().unwrap_or("0") } else { e.common.layer.as_str() };
     let layer_color = ctx.layer_color(layer_name).unwrap_or(Color::Index(7));
@@ -45,6 +55,11 @@ pub(crate) fn draw(b: &mut Builder, ctx: &Ctx, e: &Entity, m: &MLeader, rgb: Ink
     // Straight or spline leader lines of every root, with their arrowheads; each root's dogleg
     // towards the content.
     for pts in m.leader_paths() {
+        // A spline leader draws a curve: a selection along a fence takes no chord of it. With
+        // only two points it draws a straight line (`leader_paths` samples longer paths only).
+        if b.straight && m.spline && pts.len() > 2 {
+            continue;
+        }
         stroke_with(b, ctx, line_rgb, line_lw, line_lt.as_ref(), ltscale, &pts);
         if let (Some(a), Some(n)) = (pts.first(), pts.get(1)) {
             b.tris(ctx, line_rgb, &dim::arrow(*a, (*a - *n).normalized(), m.arrow_size));
@@ -53,9 +68,11 @@ pub(crate) fn draw(b: &mut Builder, ctx: &Ctx, e: &Entity, m: &MLeader, rgb: Ink
     for dogleg in m.dogleg_lines() {
         stroke_with(b, ctx, line_rgb, line_lw, line_lt.as_ref(), ltscale, &dogleg);
     }
-    if let Some(t) = &m.text {
+    if let Some(t) = &m.text
+        && b.opts.text
+    {
         let text_rgb = own(m.text_color);
-        mtext(b, ctx, t, text_rgb, lw);
+        mtext(b, ctx, &e.common.layer, t, text_rgb, lw);
         if m.text_frame {
             let gap = d.mleader_styles.iter().find(|s| s.name.eq_ignore_ascii_case(&m.style)).map_or(0.09, |s| s.landing_gap);
             if let Some(frame) = text_frame(d, t, gap) {
@@ -64,7 +81,9 @@ pub(crate) fn draw(b: &mut Builder, ctx: &Ctx, e: &Entity, m: &MLeader, rgb: Ink
         }
     }
     if let Some(ins) = &m.block {
-        insert(b, ctx, &colored(e, m.block_color), ins, own(m.block_color));
+        // The leader is the multileader's, not its block's first object's.
+        claim_layer(b, ctx, || common_layer(ctx, &e.common));
+        insert(b, ctx, &colored(e, m.block_color), ins, own(m.block_color), x.transparency, true);
     }
 }
 
@@ -117,6 +136,7 @@ mod tests {
                 line_spacing: 1.0,
                 line_spacing_exact: false,
                 columns: None,
+                background: None,
             }),
             arrow_size: 2.5,
             roots: vec![MLeaderRoot { landing: Vec3::new(30.0, 5.0, 0.0), dogleg: 2.0, leaders: vec![vec![Vec3::new(40.0, 0.0, 0.0)]] }],
