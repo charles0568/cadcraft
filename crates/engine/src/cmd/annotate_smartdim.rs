@@ -7,11 +7,13 @@
 //! prompts inside DIM; Layer sets DIMLAYER, the layer new dimensions go on. DIM repeats until
 //! Enter, and Undo takes back the last dimension it made.
 
+use std::collections::HashSet;
+
 use cadcraft_doc::{DimKind, EntityKind, Handle};
 use cadcraft_geom::{Segment, Vec2};
 use serde_json::{Value, json};
 
-use super::*;
+use super::super::{CommandSpec, bad, bool_or, point_param, point_req, str_param};
 use crate::{Accept, Input, Interactive, Prompt, Result, Session, Step};
 
 const CMD: &str = "dim";
@@ -82,22 +84,25 @@ fn default_made(t: &Target) -> Made {
 }
 
 /// A dimension of target `t` as `made`, located at `at`; `None` when that kind doesn't apply.
-fn make(s: &Session, t: &Target, made: Made, at: Vec2) -> Option<EntityKind> {
+/// Horizontal and vertical are along axes turned `ucs` radians, as for [`super::linear_kind`].
+fn make(s: &Session, t: &Target, made: Made, at: Vec2, ucs: f64) -> Option<EntityKind> {
     let k = match (*t, made) {
         (Target::Line(a, b), Made::Auto | Made::Linear | Made::Aligned) => {
             let u = b - a;
             let along = (at - a).dot(u) / u.dot(u);
-            let axis = u.x.abs() < 1e-12 * u.len() || u.y.abs() < 1e-12 * u.len();
+            let turned = u.rotate(-ucs);
+            let axis = turned.x.abs().min(turned.y.abs()) < 1e-9 * u.len();
+            let straight = || super::linear_kind(a, b, at, None, false, ucs);
             let kind = match made {
-                Made::Linear => DimKind::Linear { rotation: super::auto_rotation(a, b, at) },
+                Made::Linear => straight(),
                 Made::Aligned => DimKind::Aligned,
                 // Within the span: along the line (a horizontal or vertical one as such); beyond
                 // its ends: horizontal or vertical, as AutoCAD's DIM previews it.
                 _ if (0.0..=1.0).contains(&along) && axis => {
-                    DimKind::Linear { rotation: if u.y.abs() > u.x.abs() { std::f64::consts::FRAC_PI_2 } else { 0.0 } }
+                    DimKind::Linear { rotation: ucs + if turned.y.abs() > turned.x.abs() { std::f64::consts::FRAC_PI_2 } else { 0.0 } }
                 }
                 _ if (0.0..=1.0).contains(&along) => DimKind::Aligned,
-                _ => DimKind::Linear { rotation: super::auto_rotation(a, b, at) },
+                _ => straight(),
             };
             super::dim(s, kind, at, a, b, Vec2::ZERO, "")
         }
@@ -117,6 +122,12 @@ fn make(s: &Session, t: &Target, made: Made, at: Vec2) -> Option<EntityKind> {
         _ => return None,
     };
     Some(k)
+}
+
+/// How far the current UCS is turned: its axes are horizontal and vertical at the prompts.
+fn ucs_turn(s: &Session) -> f64 {
+    let r = s.input_ucs().rotation();
+    if r.is_finite() { r } else { 0.0 }
 }
 
 /// Twice the current style's text height (scaled): how far from the object a hover preview sits.
@@ -148,6 +159,12 @@ fn other(m: impl Into<String>) -> crate::EngineError {
     crate::EngineError::Other(m.into())
 }
 
+/// The layer new dimensions go on, as DIM shows it.
+fn dim_layer_shown(s: &Session) -> String {
+    let l = &s.settings.dimlayer;
+    if l.is_empty() { "use current".into() } else { l.clone() }
+}
+
 /// DIMLAYER from a layer name ("." or "" = the current layer).
 fn set_dim_layer(s: &mut Session, name: &str) -> Result<Value> {
     let name = name.trim();
@@ -160,12 +177,12 @@ fn set_dim_layer(s: &mut Session, name: &str) -> Result<Value> {
     Ok(json!({ "dimlayer": value }))
 }
 
-fn with_layer(s: &mut Session, p: &Value, h: Handle) -> Result<()> {
-    if let Some(l) = str_param(p, "layer").map(str::trim).filter(|l| !l.is_empty() && *l != ".") {
-        let layer = s.doc()?.layer(l).map(|x| x.name.clone()).ok_or_else(|| bad(CMD, format!("no layer `{l}`")))?;
-        s.doc_mut()?.modify_entity(h, |e| e.common.layer = layer)?;
+/// The layer the `layer` parameter names, looked up before anything is added to the drawing.
+fn layer_param(s: &Session, p: &Value) -> Result<Option<String>> {
+    match str_param(p, "layer").map(str::trim).filter(|l| !l.is_empty() && *l != ".") {
+        Some(l) => s.doc()?.layer(l).map(|x| Some(x.name.clone())).ok_or_else(|| bad(CMD, format!("no layer `{l}`"))),
+        None => Ok(None),
     }
-    Ok(())
 }
 
 fn run(s: &mut Session, p: &Value) -> Result<Value> {
@@ -178,6 +195,7 @@ fn run(s: &mut Session, p: &Value) -> Result<Value> {
         Some(o) if !o.is_empty() => return Err(bad(CMD, format!("unknown option `{o}` (baseline, continue, ordinate, angular, layer)"))),
         _ => {}
     }
+    let layer = layer_param(s, p)?;
     let h = match super::hex_param(p, "object") {
         Some(obj) => {
             let at = point_req(CMD, p, "at")?;
@@ -196,7 +214,7 @@ fn run(s: &mut Session, p: &Value) -> Result<Value> {
                     Some("angular") => Made::Angular,
                     Some(o) => return Err(bad(CMD, format!("unknown type `{o}`"))),
                 };
-                let k = make(s, &t, made, at).ok_or_else(|| bad(CMD, "that kind of dimension doesn't apply to this object"))?;
+                let k = make(s, &t, made, at, 0.0).ok_or_else(|| bad(CMD, "that kind of dimension doesn't apply to this object"))?;
                 super::add_dim(s, k)?
             }
         }
@@ -206,12 +224,14 @@ fn run(s: &mut Session, p: &Value) -> Result<Value> {
                 return Err(bad(CMD, "`p1` and `p2` must differ"));
             }
             let rot = p.get("rotation").and_then(Value::as_f64).filter(|r| r.is_finite()).map(f64::to_radians);
-            let kind = super::linear_kind(a, b, at, rot, bool_or(p, "aligned", false));
+            let kind = super::linear_kind(a, b, at, rot, bool_or(p, "aligned", false), 0.0);
             let k = super::dim(s, kind, at, a, b, Vec2::ZERO, str_param(p, "text").unwrap_or(""));
             super::add_dim(s, k)?
         }
     };
-    with_layer(s, p, h)?;
+    if let Some(layer) = layer {
+        s.doc_mut()?.modify_entity(h, |e| e.common.layer = layer)?;
+    }
     Ok(json!({ "handle": h.hex() }))
 }
 
@@ -238,6 +258,12 @@ fn two_lines(s: &mut Session, h1: Handle, h2: Handle, at: Vec2) -> Result<Handle
     super::add_dim(s, k)
 }
 
+/// The dimensions of the current space, in the order they were drawn.
+fn dims(s: &Session) -> impl Iterator<Item = Handle> {
+    let space = s.doc().ok().and_then(|d| d.space(&s.space()));
+    space.into_iter().flat_map(|l| l.iter()).filter(|e| matches!(e.kind, EntityKind::Dimension(_))).map(|e| e.handle)
+}
+
 /// What DIM asks next.
 #[derive(Default)]
 enum Ask {
@@ -255,7 +281,8 @@ enum Ask {
     /// The layer for new dimensions.
     Layer,
     /// Angular, Baseline, Continue or Ordinate, running inside DIM.
-    Sub(Box<dyn Interactive>),
+    /// `before` is the dimensions there were when it started: the others are its own.
+    Sub { run: Box<dyn Interactive>, before: HashSet<Handle> },
 }
 
 #[derive(Default)]
@@ -285,7 +312,7 @@ impl SmartDimM {
     /// Start a sub-command; back to the first prompt when it ends at once.
     fn sub(&mut self, s: &mut Session, mut m: Box<dyn Interactive>) -> Result<Step> {
         match m.begin(s)? {
-            Step::Continue => self.ask = Ask::Sub(m),
+            Step::Continue => self.ask = Ask::Sub { run: m, before: dims(s).collect() },
             _ => self.restart(),
         }
         Ok(Step::Continue)
@@ -312,7 +339,7 @@ impl Interactive for SmartDimM {
         "DIM"
     }
     fn begin(&mut self, s: &mut Session) -> Result<Step> {
-        let layer = super::dim_layer(s).unwrap_or_else(|| "use current".into());
+        let layer = dim_layer_shown(s);
         let style = s.doc()?.header.str("DIMSTYLE", "Standard");
         s.echo(format!("Current settings: Dimension style = {style}  Dimension layer = {layer}"));
         Ok(Step::Continue)
@@ -352,22 +379,20 @@ impl Interactive for SmartDimM {
             Ask::Angle { .. } => Prompt::new("Specify angular dimension location", Accept::POINT).kw(&["Mtext", "Text", "Text angle", "Undo"]),
             Ask::Layer => Prompt::new("Enter layer name or select object to specify layer name", Accept { text: true, ..Accept::POINT })
                 .kw(&["Use current"])
-                .default(super::dim_layer(s).unwrap_or_else(|| "use current".into())),
-            Ask::Sub(m) => m.prompt(s),
+                .default(dim_layer_shown(s)),
+            Ask::Sub { run, .. } => run.prompt(s),
         }
     }
     fn input(&mut self, s: &mut Session, i: Input) -> Result<Step> {
         if self.text.answer(s, &i) {
             return Ok(Step::Continue);
         }
-        if let Ask::Sub(m) = &mut self.ask {
-            match m.input(s, i)? {
+        if let Ask::Sub { run, before } = &mut self.ask {
+            match run.input(s, i)? {
                 Step::Continue => {}
                 // The sub-command's dimensions can be undone from DIM too.
                 _ => {
-                    if let Some(h) = s.last_dim.filter(|h| !self.created.contains(h)) {
-                        self.created.push(h);
-                    }
+                    self.created.extend(dims(s).filter(|h| !before.contains(h)));
                     self.restart();
                 }
             }
@@ -417,7 +442,7 @@ impl Interactive for SmartDimM {
             },
             Ask::Location { a, b, aligned } => match i {
                 Input::Point(at) => {
-                    let k = super::dim(s, super::linear_kind(a, b, at, None, aligned), at, a, b, Vec2::ZERO, "");
+                    let k = super::dim(s, super::linear_kind(a, b, at, None, aligned, ucs_turn(s)), at, a, b, Vec2::ZERO, "");
                     self.place(s, k)
                 }
                 Input::Keyword(k) => {
@@ -455,7 +480,7 @@ impl Interactive for SmartDimM {
                         self.ask = Ask::Angle { first: handle, second: h2 };
                         return Ok(Step::Continue);
                     }
-                    match make(s, &target, made, at) {
+                    match make(s, &target, made, at, ucs_turn(s)) {
                         Some(k) => self.place(s, k),
                         None => {
                             self.ask = Ask::Object { handle, target, made };
@@ -528,13 +553,13 @@ impl Interactive for SmartDimM {
                 };
                 self.restart();
                 r?;
-                let layer = super::dim_layer(s).unwrap_or_else(|| "use current".into());
+                let layer = dim_layer_shown(s);
                 s.echo(format!("Dimension layer = {layer}"));
                 Ok(Step::Continue)
             }
-            Ask::Sub(m) => {
+            sub @ Ask::Sub { .. } => {
                 // Handled above; keep it.
-                self.ask = Ask::Sub(m);
+                self.ask = sub;
                 Ok(Step::Continue)
             }
         }
@@ -545,16 +570,16 @@ impl Interactive for SmartDimM {
             Ask::Start => {
                 let Some(h) = super::pick_at(s, c) else { return Vec::new() };
                 let Some(t) = target_of(s, h, c) else { return Vec::new() };
-                make(s, &t, default_made(&t), hover_at(s, &t, c)).into_iter().collect()
+                make(s, &t, default_made(&t), hover_at(s, &t, c), ucs_turn(s)).into_iter().collect()
             }
             Ask::Second(a) => vec![super::super::helpers::line(*a, c)],
             Ask::Location { a, b, aligned } => {
-                vec![self.text.apply(super::dim(s, super::linear_kind(*a, *b, c, None, *aligned), c, *a, *b, Vec2::ZERO, ""))]
+                vec![self.text.apply(super::dim(s, super::linear_kind(*a, *b, c, None, *aligned, ucs_turn(s)), c, *a, *b, Vec2::ZERO, ""))]
             }
-            Ask::Object { target, made, .. } => make(s, target, *made, c).map(|k| self.text.apply(k)).into_iter().collect(),
+            Ask::Object { target, made, .. } => make(s, target, *made, c, ucs_turn(s)).map(|k| self.text.apply(k)).into_iter().collect(),
             Ask::Angle { first, second } => super::angular_from_lines(s, *first, *second, c).map(|k| self.text.apply(k)).into_iter().collect(),
             Ask::Layer => Vec::new(),
-            Ask::Sub(m) => m.preview(s, c),
+            Ask::Sub { run, .. } => run.preview(s, c),
         }
     }
 }

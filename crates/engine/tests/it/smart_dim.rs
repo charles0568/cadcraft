@@ -92,7 +92,7 @@ fn dimlayer_puts_new_dimensions_on_its_layer() {
     let mut s = Session::new();
     s.execute("layer.new", &json!({ "name": "QUOTE" })).unwrap();
     s.execute("dim", &json!({ "option": "layer", "name": "quote" })).unwrap();
-    assert_eq!(s.doc().unwrap().header.str("DIMLAYER", ""), "QUOTE");
+    assert_eq!(s.settings.dimlayer, "QUOTE");
     s.execute("dimlinear", &json!({ "p1": [0, 0], "p2": [4, 0], "at": [2, 1] })).unwrap();
     s.execute("dim", &json!({ "p1": [0, 0], "p2": [0, 4], "at": [-1, 2] })).unwrap();
     s.execute("dimbaseline", &json!({ "points": [[0, 6]] })).unwrap();
@@ -172,14 +172,14 @@ fn dim_prompts_angle_between_lines_and_sub_commands() {
     s.execute("layer.new", &json!({ "name": "DIMS" })).ok();
     s.cmdline("la").unwrap();
     s.cmdline("DIMS").unwrap();
-    assert_eq!(s.doc().unwrap().header.str("DIMLAYER", ""), "DIMS");
+    assert_eq!(s.settings.dimlayer, "DIMS");
     s.cmdline("20,20").unwrap();
     s.cmdline("30,20").unwrap();
     s.cmdline("25,22").unwrap();
     assert_eq!(dims(&s).last().unwrap().2, "DIMS");
     s.cmdline("la").unwrap();
     s.cmdline("u").unwrap();
-    assert_eq!(s.doc().unwrap().header.str("DIMLAYER", "."), "");
+    assert_eq!(s.settings.dimlayer, "");
     s.cmdline("").unwrap();
 }
 
@@ -197,4 +197,67 @@ fn hostile_smart_dim_inputs_do_not_panic() {
     for p in [json!(null), json!([]), json!({ "object": 5, "at": "x" }), json!({ "option": 7 }), json!({ "option": "baseline" })] {
         let _ = s.execute("dim", &p);
     }
+}
+
+/// Enter until DIM asks for objects again.
+fn finish_chain(s: &mut Session) {
+    for _ in 0..4 {
+        if s.prompt_text().contains("Select objects") {
+            return;
+        }
+        s.cmdline("").unwrap();
+    }
+    panic!("{}", s.prompt_text());
+}
+
+/// Undo in DIM takes back what this DIM made and nothing older: every dimension of a Continue
+/// chain, one at a time, and none when a sub-command made none.
+#[test]
+fn undo_takes_back_only_what_this_dim_made() {
+    let mut s = Session::new();
+    s.execute("dimlinear", &json!({ "p1": [0, 0], "p2": [4, 0], "at": [2, 2] })).unwrap();
+    let old = dims(&s)[0].0;
+    s.cmdline("dim").unwrap();
+    // A Continue that ends without a dimension.
+    s.cmdline("c").unwrap();
+    finish_chain(&mut s);
+    s.cmdline("u").unwrap();
+    assert_eq!(dims(&s).iter().map(|d| d.0).collect::<Vec<_>>(), [old]);
+    s.cmdline("c").unwrap();
+    s.cmdline("7,0").unwrap();
+    s.cmdline("9,0").unwrap();
+    finish_chain(&mut s);
+    assert_eq!(dims(&s).len(), 3);
+    for left in [2, 1, 1] {
+        s.cmdline("u").unwrap();
+        assert_eq!(dims(&s).len(), left);
+    }
+    assert_eq!(dims(&s)[0].0, old);
+}
+
+#[test]
+fn an_unknown_layer_adds_nothing() {
+    let mut s = Session::new();
+    assert!(s.execute("dim", &json!({ "p1": [0, 0], "p2": [4, 0], "at": [2, 4], "layer": "Nope" })).is_err());
+    assert!(dims(&s).is_empty());
+}
+
+/// At the prompts horizontal and vertical follow a turned UCS, as DIMLINEAR's do.
+#[test]
+fn dim_follows_a_turned_ucs() {
+    let mut s = Session::new();
+    s.cmdline("ucs z 30").unwrap();
+    s.cmdline("line 0,0 10,0").unwrap();
+    s.cmdline("").unwrap();
+    s.cmdline("dim").unwrap();
+    // The line is horizontal in this UCS.
+    s.cmdline("5,0").unwrap();
+    s.cmdline("5,2").unwrap();
+    // Two points: horizontal in this UCS.
+    for p in ["0,30", "10,33", "5,40"] {
+        s.cmdline(p).unwrap();
+    }
+    let turns: Vec<f64> =
+        dims(&s).iter().map(|d| if let DimKind::Linear { rotation } = d.1.kind { rotation.to_degrees() } else { f64::NAN }).collect();
+    assert!(turns.len() == 2 && turns.iter().all(|r| (r - 30.0).abs() < 1e-6), "{turns:?}");
 }
