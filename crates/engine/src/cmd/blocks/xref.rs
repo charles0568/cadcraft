@@ -64,8 +64,12 @@ pub(crate) fn after_open(s: &mut Session, i: usize) {
     let (refit, twist) = (crate::view::saved_view(&st.doc).is_none(), st.model_view().twist);
     // open_drawing has already said so when the shown view was the refused Model fit.
     let host_too_large = st.view_refused();
+    // Room labels corrected on opening are a change to save.
+    let unchanged = Arc::ptr_eq(&st.doc, &st.saved);
     let out = load::load_all(Arc::make_mut(&mut st.doc), path.as_deref());
-    st.saved = st.doc.clone();
+    if unchanged {
+        st.saved = st.doc.clone();
+    }
     let ext = st.doc.extents(&cadcraft_doc::Space::Model);
     if refit && !ext.is_empty() {
         // Extents too large for a view keep the view open_drawing chose.
@@ -96,6 +100,17 @@ pub(crate) fn after_open(s: &mut Session, i: usize) {
 /// (xrefs and raster images look in the same places).
 pub(crate) fn find_file(path: &str, host: Option<&str>) -> Option<std::path::PathBuf> {
     load::find(path, host.map(std::path::Path::new), false).ok()
+}
+
+/// [`find_file`], searching folders for the name in other letter case only while `searches` lasts: a hostile drawing can
+/// name any number of files that are not there, each of them a whole folder to go through.
+pub(crate) fn find_file_within(path: &str, host: Option<&str>, searches: &mut usize) -> Option<std::path::PathBuf> {
+    let (files, _) = load::candidates(path, host.map(std::path::Path::new), false);
+    let spelled = files.into_iter().find(|p| crate::file_access::check_read(p).is_ok() && p.is_file());
+    spelled.or_else(|| {
+        *searches = searches.checked_sub(1)?;
+        find_file(path, host)
+    })
 }
 
 /// The open drawing's path (xref paths are relative to its folder).
@@ -183,10 +198,8 @@ fn attach(s: &mut Session, name: &str, path: &str, overlay: bool) -> Result<Stri
         Some(o) => return Err(bad("xattach", format!("{path} can't be attached: {}", o.detail))),
         None => return Err(bad("xattach", format!("{path} can't be attached"))),
     }
-    let notes = crate::cmd::image::load_xref_pictures(&mut d, host.as_deref());
     *s.doc_mut()? = d;
     echo_all(s, &out);
-    notes.into_iter().for_each(|n| s.echo(n));
     Ok(name.to_string())
 }
 
@@ -314,9 +327,7 @@ fn run_dash_xref(s: &mut Session, p: &Value) -> Result<Value> {
         "reload" | "r" => {
             let names = named(s, "-xref", p)?;
             let out = load::load_each(s.doc_mut()?, &names, host.as_deref(), false);
-            let notes = crate::cmd::image::load_xref_pictures(s.doc_mut()?, host.as_deref());
             echo_all(s, &out);
-            notes.into_iter().for_each(|n| s.echo(n));
             Ok(
                 json!({ "xrefs": out.iter().filter(|o| !o.name.is_empty()).map(|o| json!({"name": o.name, "status": o.status.label(), "detail": o.detail})).collect::<Vec<_>>() }),
             )
@@ -347,7 +358,7 @@ fn run_dash_xref(s: &mut Session, p: &Value) -> Result<Value> {
             let mut d = s.doc()?.clone();
             let mut notes = Vec::new();
             for n in &names {
-                notes.extend(bind::bind(&mut d, n, insert).map_err(|e| bad("-xref", e))?);
+                notes.extend(bind::bind(&mut d, n, insert)?);
             }
             *s.doc_mut()? = d;
             for n in &names {
@@ -367,9 +378,7 @@ fn run_dash_xref(s: &mut Session, p: &Value) -> Result<Value> {
                 }
             }
             let out = load::load_each(d, &names, host.as_deref(), true);
-            let notes = crate::cmd::image::load_xref_pictures(s.doc_mut()?, host.as_deref());
             echo_all(s, &out);
-            notes.into_iter().for_each(|n| s.echo(n));
             Ok(json!({ "xrefs": names, "path": path }))
         }
         "type" => {
