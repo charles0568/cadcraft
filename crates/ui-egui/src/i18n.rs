@@ -326,8 +326,8 @@ pub static LANGUAGES: [Language; 28] = [
     // Chinese has no grammatical plural: both `@plural` forms read the same. Its glyphs come from
     // an installed CJK font (`theme::cjk_font`); without one the interface stays English.
     Language { code: "zh", name: "简体中文", source: include_str!("i18n/zh.tsv"), plural: plural_en, plural_forms: 2, catalog: OnceLock::new() },
-    // Traditional Chinese (Taiwan), with Taiwanese CAD terms. Listed after `zh` so a bare `zh` or
-    // `zh-CN` keeps Simplified Chinese; `zh-TW`, `zh-HK`, `zh-MO` and `zh-Hant` select it.
+    // Traditional Chinese has no grammatical plural: both `@plural` forms read the same. Its
+    // glyphs come from an installed CJK font (`theme::cjk_font`); without one the interface stays English.
     Language {
         code: "zh-TW",
         name: "繁體中文",
@@ -552,6 +552,17 @@ pub fn tr_menu<'a>(language: &str, source: &'a str) -> &'a str {
 
 pub fn menu(source: &str) -> &str {
     CURRENT.with(|l| tr_menu(l.get(), source))
+}
+
+/// Justification names can differ from the same words elsewhere (German "Zentriert" for the
+/// Center justification, "Zentrum" for the Center object snap). Catalogs without a `justify`
+/// entry retain their ordinary translation.
+pub fn tr_justify<'a>(language: &str, source: &'a str) -> &'a str {
+    catalog(language).and_then(|c| c.get(&("justify", source))).copied().unwrap_or_else(|| tr(language, source))
+}
+
+pub fn justify(source: &str) -> &str {
+    CURRENT.with(|l| tr_justify(l.get(), source))
 }
 
 /// Named placeholders allow translations to reorder values. Inserted values are never looked up
