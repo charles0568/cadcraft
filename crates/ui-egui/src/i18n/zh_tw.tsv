@@ -2441,7 +2441,7 @@ menu	View	檢視
 	Pick the window's corners in the drawing	在圖面中點選視窗的兩個角點
 	Plot objects with their transparency (PLOTTRANSPARENCYOVERRIDE can override it)	依物件的透明度出圖（PLOTTRANSPARENCYOVERRIDE 可以取代此設定）
 	Plot several sheets	出圖多張圖紙
-	Preset	預設
+	Preset	預置
 	Prompt	提示
 	Remember this plot style table for Model	為「模型」記住這個出圖型式表
 	Save these settings in the layout's page setup	將這些設定儲存到配置的頁面設置
@@ -2589,3 +2589,107 @@ menu	View	檢視
 @plural	{n} object selected	已選取 {n} 個物件|已選取 {n} 個物件
 @plural	{n} object	{n} 個物件|{n} 個物件
 @plural	{n} viewport	{n} 個視埠|{n} 個視埠
+	Specify first leader point,	指定第一個引線點，
+	Specify text width	指定文字寬度
+	Enter first line of annotation text	輸入註解文字的第一行
+	Enter the number of rows (---) <1>	輸入列數（---）<1>
+	Specify center point of array or [Base]	指定陣列中心點或 [Base]
+	Specify key point on replacement objects to use as base point	指定取代物件上要作為基準點的關鍵點
+	Enter pick mode	輸入點選模式
+	Specify second point:	指定第二點：
+	Specify second endpoint of text baseline	指定文字基線的第二個端點
+	Enter new text insertion point	輸入新的文字插入點
+	Enter new text height	輸入新的文字高度
+	Enter new text rotation angle	輸入新的文字旋轉角度
+	Enter file name to import	輸入要匯入的檔案名稱
+	Select reference	選取參考
+	Select nesting level	選取巢狀層級
+	Enter a dimension style option	輸入標註樣式選項
+	Create annotative dimension style	建立註解式標註樣式
+	Enter name for new dimension style or [?]	輸入新標註樣式的名稱或 [?]
+	That name is already in use, redefine it?	該名稱已在使用中，要重新定義嗎？
+	Enter a dimension style name, [?] or <select dimension>	輸入標註樣式名稱、[?] 或 <選取標註>
+	Enter a dimension style name, [?] or <select dimensions>	輸入標註樣式名稱、[?] 或 <選取標註>
+	Enter dimension style(s) to list	輸入要列示的標註樣式
+	Select a dimension	選取一個標註
+	Enter name of new dimension style	輸入新標註樣式的名稱
+	Reverse direction	反轉方向
+	Specify maximum length of arc	指定最大弧長
+	Specify a spacing between the lines	指定線條之間的間距
+	Double hatch area?	要以雙向剖面線填充區域嗎？
+	Specify candidate set for boundary	指定邊界的候選集
+	Do you want island detection?	要進行孤島偵測嗎？
+	Enter type of boundary object	輸入邊界物件的類型
+	Enter image frame setting	輸入影像邊框設定
+	Select an image directly	直接選取一個影像
+	Enter image lock option	輸入影像鎖定選項
+	Select images	選取影像
+	Enter an image setting to change	輸入要變更的影像設定
+	Enter new value for MENUBAR	輸入 MENUBAR 的新值
+	Enter tool bar option	輸入工具列選項
+	Select object on destination layer	選取目標圖層上的物件
+	Enter destination layer name	輸入目標圖層名稱
+	Change ByBlock to ByLayer?	要將「依圖塊」變更為「依圖層」嗎？
+	Property to switch	要切換的性質
+	Include blocks? (Yes: every instance of a changed block shows the change, selected or not)	要包含圖塊嗎？（Yes：已變更圖塊的每個例證都會顯示變更，不論是否選取）
+	Enter new layer state name	輸入新圖層狀態名稱
+	Enter states to change	輸入要變更的狀態
+	Enter layout to plot or [?]	輸入要出圖的配置或 [?]
+	Enter page setup to plot with	輸入出圖要使用的頁面設置
+	Enter output device or [?]	輸入輸出裝置或 [?]
+	Enter paper size or [?]	輸入圖紙尺寸或 [?]
+	Which paper units?	要使用哪種圖紙單位？
+	Which drawing orientation?	要使用哪個圖面方向？
+	Which plot area?	要使用哪個出圖區域？
+	Specify lower left corner of window	指定視窗的左下角點
+	Specify upper right corner of window	指定視窗的右上角點
+	Enter view name	輸入視圖名稱
+	Enter plot style table or [?] (. for none)	輸入出圖型式表或 [?]（. 表示無）
+	Which shade plot setting?	要使用哪種著色出圖設定？
+	Enter output file name	輸入輸出檔案名稱
+	Enter template or drawing file name	輸入樣板或圖面檔案名稱
+	Enter layout name(s) to add or [?]	輸入要新增的配置名稱或 [?]
+	Select an object on the layer to be frozen	選取要凍結之圖層上的物件
+	Select object:	選取物件：
+	Specify break point	指定切斷點
+	Select the cutting edge (line, arc, circle, ellipse, polyline or spline)	選取切割邊（直線、圓弧、圓、橢圓、聚合線或雲形線）
+	Specify the side to trim on	指定要修剪的一側
+	Enter number of items to array	輸入要陣列的項目數
+	Combined arc segments form a circle.  Convert to circle?	合併的弧段形成一個圓。要轉換為圓嗎？
+	Enter a copy mode option	輸入複製模式選項
+	Convert Lines, Arcs and Splines to polylines	將直線、圓弧和雲形線轉換為聚合線
+	Specify lower left corner	指定左下角點
+	Specify upper right corner	指定右上角點
+	Specify new block insertion point <no change>	指定新的圖塊插入點 <不變更>
+	Enter property to change [Color/LAyer/LType/ltScale/LWeight/Thickness/TRansparency]	輸入要變更的性質 [Color/LAyer/LType/ltScale/LWeight/Thickness/TRansparency]
+	Select spline-fit polylines to convert	選取要轉換的雲形線擬合聚合線
+	Enter a justification option	輸入對正選項
+	Enter a base point option for scaling	輸入縮放的基準點選項
+	Select a text object with the height to match	選取要比對高度的文字物件
+	Enter name of text style	輸入文字樣式名稱
+	Enter text style(s) to list	輸入要列示的文字樣式
+	Specify full font name or font filename (TTF or SHX)	指定完整字型名稱或字型檔名（TTF 或 SHX）
+	Specify height of text	指定文字高度
+	Create annotative text style?	要建立註解式文字樣式嗎？
+	Match text orientation to layout?	文字方向要配合配置嗎？
+	Specify paper text height	指定圖紙文字高度
+	Specify width factor	指定寬度係數
+	Specify obliquing angle	指定傾斜角度
+	Display text backwards?	要左右反轉顯示文字嗎？
+	Display text upside-down?	要上下顛倒顯示文字嗎？
+	Specify origin of UCS	指定 UCS 原點
+	Specify new origin point	指定新原點
+	Specify point on X-axis	指定 X 軸上的點
+	Specify point on the XY plane	指定 XY 平面上的點
+	Enter name of UCS to restore	輸入要還原的 UCS 名稱
+	Enter name to save current UCS	輸入要儲存目前 UCS 的名稱
+	Enter UCS name(s) to delete	輸入要刪除的 UCS 名稱
+	Enter UCS name(s) to list	輸入要列示的 UCS 名稱
+	Select object to align UCS	選取要對齊 UCS 的物件
+	Specify rotation angle about Z axis	指定繞 Z 軸的旋轉角度
+	Specify first corner of vertex window	指定頂點選取窗的第一個角點
+	Select more vertices or press Enter to move them	選取更多頂點，或按 ENTER 移動它們
+	Specify opposite corner of vertex window	指定頂點選取窗的對角點
+	Specify vertex to add or remove	指定要加入或移除的頂點
+	Specify displacement destination	指定位移目標點
+	Base point:	基準點：
