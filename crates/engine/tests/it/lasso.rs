@@ -136,3 +136,39 @@ fn hidden_objects_escape_lassos() {
     s.lasso(&loop_pts(), LassoKind::Crossing, false).unwrap();
     assert_eq!(s.selection().len(), 2);
 }
+
+/// A path that crosses itself is a lasso however its two halves cancel, and a two-click window
+/// under way is left alone.
+#[test]
+fn a_figure_of_eight_is_no_straight_drag_and_a_window_under_way_stays() {
+    let mut s = Session::new();
+    let low = hx(&s.execute("line", &json!({ "points": [[4, 1], [6, 1]] })).unwrap()["handles"][0]);
+    let high = hx(&s.execute("line", &json!({ "points": [[4, 9], [6, 9]] })).unwrap()["handles"][0]);
+    let eight = [(0.0, 0.0), (10.0, 10.0), (0.0, 10.0), (10.0, 0.0), (0.0, 0.1)].map(|(x, y)| Vec2::new(x, y));
+    s.lasso(&eight, LassoKind::Window, false).unwrap();
+    assert_eq!(sorted(s.selection()), sorted(vec![low, high]));
+    s.set_selection(Vec::new());
+    s.idle_click(Vec2::new(-5.0, -5.0), false).unwrap();
+    s.lasso(&eight, LassoKind::Window, false).unwrap();
+    assert!(s.pending_window.is_some() && s.selection().is_empty());
+}
+
+/// In a view turned a quarter, a straight drag takes what the selection window it stands for
+/// takes: leftwards on screen crosses.
+#[test]
+fn a_straight_drag_follows_a_twisted_view() {
+    let mut s = Session::new();
+    let (_, crossing, _) = three(&mut s);
+    s.execute("view.set", &json!({ "center": [3, 2], "height": 20, "twist": 90 })).unwrap();
+    let drag = [Vec2::new(4.0, 0.0), Vec2::new(5.0, 5.0)];
+    for pts in [drag, [drag[1], drag[0]]] {
+        s.set_selection(Vec::new());
+        s.idle_click(pts[0], false).unwrap();
+        s.idle_click(pts[1], false).unwrap();
+        let window = s.selection();
+        s.set_selection(Vec::new());
+        s.lasso(&pts, LassoKind::Window, false).unwrap();
+        assert_eq!(s.selection(), window);
+    }
+    assert!(s.selection() == [crossing] || s.selection().is_empty());
+}

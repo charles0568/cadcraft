@@ -20,10 +20,12 @@ fn harness() -> (Harness<'static, CadApp>, [Handle; 3]) {
     let b = hx(&s.execute("line", &json!({ "points": [[1, 3], [20, 3]] })).unwrap()["handles"][0]);
     let c = hx(&s.execute("circle", &json!({ "center": [-8, -8], "radius": 1 })).unwrap()["handle"]);
     s.execute("view.set", &json!({ "center": [3, 2], "height": 20 })).unwrap();
+    // The lassos start at the origin, where a press would pick the UCS icon.
+    s.execute("setvar", &json!({ "name": "UCSICON", "value": 0 })).unwrap();
     s.set_selection(Vec::new());
     let mut app = CadApp::new(s, Services::default());
     app.canvas.zoom_pending = false;
-    let mut h = Harness::builder().with_size(vec2(1600.0, 1000.0)).build_ui_state(
+    let mut h = Harness::builder().with_context_setup(cadcraft_ui_egui::framework::install_headless).with_size(vec2(1600.0, 1000.0)).build_ui_state(
         |ui, app: &mut CadApp| {
             app.logic(ui.ctx());
             app.ui(ui);
@@ -132,4 +134,41 @@ fn selection_tab_checkbox_sets_lassomode() {
     h.get_by_label("Press and drag draws a lasso").click();
     h.run_steps(2);
     assert!(h.state().session.settings.lassomode);
+}
+
+/// A press on an object picks it and draws no lasso, a click in empty space still waits for a
+/// second click, and Esc drops a lasso half way.
+#[test]
+fn clicks_and_esc_are_no_lassos() {
+    let (mut h, [inside, crossing, _]) = harness();
+    let xf = h.state().canvas.xf.unwrap();
+    let at = |x: f64, y: f64| xf.to_screen(Vec2::new(x, y));
+    // On the long line, then round the short one.
+    button(&mut h, at(4.0, 3.0), true);
+    for p in [(4.0, 0.0), (0.0, 0.0), (0.0, 4.0)] {
+        h.event(Event::PointerMoved(at(p.0, p.1)));
+        h.run_steps(2);
+    }
+    button(&mut h, at(3.0, 4.0), false);
+    assert_eq!(h.state().session.selection(), vec![crossing]);
+    h.state_mut().session.set_selection(Vec::new());
+    // Two clicks: a rectangle.
+    for p in [(0.0, 0.0), (3.0, 2.0)] {
+        button(&mut h, at(p.0, p.1), true);
+        button(&mut h, at(p.0, p.1), false);
+        h.event(Event::PointerMoved(at(1.5, 1.8)));
+        h.run_steps(3);
+    }
+    assert_eq!(h.state().session.selection(), vec![inside]);
+    h.state_mut().session.set_selection(Vec::new());
+    // Esc while dragging: nothing selected, no window left.
+    button(&mut h, at(0.0, 0.0), true);
+    for p in [(4.0, -0.5), (5.0, 5.0), (0.0, 5.0)] {
+        h.event(Event::PointerMoved(at(p.0, p.1)));
+        h.run_steps(2);
+    }
+    h.key_press(Key::Escape);
+    h.run_steps(2);
+    button(&mut h, at(-0.5, 1.0), false);
+    assert!(h.state().session.selection().is_empty() && h.state().session.pending_window.is_none());
 }
