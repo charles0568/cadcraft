@@ -13,10 +13,10 @@ use cadcraft_doc::foreign::{Foreign, ForeignObject, is_handle_group};
 use cadcraft_doc::{AssocSnap, DimAssoc, Drawing, Entity, EntityKind, Group, Handle, Layout, PageSetup, RawTag, Ucs};
 use serde_json::{Value, json};
 
-use super::super::blocks::insert_file::{adopt, copy_blocks, merge_tables};
+use super::super::blocks::insert_file::{adopt, blocks_shown_by, copy_blocks, merge_tables};
 use super::super::blocks::xref;
 use super::super::file::{base64_decode, io};
-use super::super::merge::{CopiedBlock, Renames, adopt_record_xdicts, block_renames, rename_style_arrows};
+use super::super::merge::{CopiedBlock, Renames, adopt_record_xdicts, block_renames, merge_named, rename_style_arrows};
 use super::super::qselect::wildcard;
 use super::super::{bad, bool_or, groups, image, modify, str_param};
 use super::saveas::template_of;
@@ -75,8 +75,8 @@ impl Source {
     /// names and wildcards. A part that names none is an error.
     pub(super) fn matching(&self, text: &str) -> Result<Vec<String>> {
         let all = self.names();
-        if let Some(n) = all.iter().find(|n| n.eq_ignore_ascii_case(text.trim())) {
-            return Ok(vec![n.clone()]);
+        if let Some(n) = self.exact_name(text.trim()) {
+            return Ok(vec![n]);
         }
         let mut wanted = BTreeSet::new();
         for part in text.split(',').map(str::trim).filter(|p| !p.is_empty()) {
@@ -93,12 +93,20 @@ impl Source {
         Ok(all.into_iter().enumerate().filter(|(i, _)| wanted.contains(i)).map(|(_, n)| n).collect())
     }
 
+    /// The name of the layout called `name`: spelled as it is, else the first that differs only in letter case. A damaged
+    /// file can have layouts whose names differ only in case, and each of them is asked for by its own spelling.
+    fn exact_name(&self, name: &str) -> Option<String> {
+        let all = self.names();
+        all.iter().find(|n| *n == name).or_else(|| all.iter().find(|n| n.eq_ignore_ascii_case(name))).cloned()
+    }
+
     fn no_layout(&self, name: &str) -> crate::EngineError {
         bad(ID, format!("{} has no layout `{name}`", self.name))
     }
 
     /// What `list` reports: each layout, its sheet and the name it would get here.
     fn describe(&self, d: &Drawing) -> Value {
+        let mut free = LayoutNames::of(d);
         let layouts: Vec<Value> = self
             .layouts()
             .into_iter()
@@ -107,7 +115,7 @@ impl Source {
                 let sheet = l.entities.iter().filter(|e| matches!(&e.kind, EntityKind::Viewport(v) if v.is_sheet())).count();
                 json!({
                     "name": l.name,
-                    "as": free_name(d, &l.name),
+                    "as": free.free(&l.name),
                     "paper": l.page.paper,
                     "width": l.page.width_mm,
                     "height": l.page.height_mm,
@@ -138,16 +146,28 @@ impl Source {
         let mut d = s.doc()?.clone();
         let had = |it: &mut dyn Iterator<Item = &String>| it.map(|n| n.to_ascii_lowercase()).collect::<BTreeSet<String>>();
         let own_dim_styles = had(&mut d.dim_styles.iter().map(|t| &t.name));
-        merge_tables(&mut d, &src);
         let renames = Renames::new(block_renames(&d, &src, None));
+        keep_xref_layers(&mut src, &self.drawing, &renames);
+        merge_tables(&mut d, &src);
         rename_style_arrows(&mut d, &own_dim_styles, &renames);
         let copied = copy_blocks(&mut d, &src, &renames);
 
         let mut links: BTreeMap<Handle, Handle> = BTreeMap::new();
         let mut added = Vec::new();
-        for name in names {
-            let Some(l) = src.layout(name) else { return Err(self.no_layout(name)) };
-            added.push((l, copy_layout(&mut d, &src, l, &renames, &mut links)));
+        let mut asked = BTreeSet::new();
+        let mut free = LayoutNames::of(&d);
+        for name in names.iter().filter(|n| asked.insert(*n)) {
+            // A damaged file can have more than one of a name.
+            let mut found: Vec<&Layout> = src.layouts.iter().filter(|l| l.name == *name).collect();
+            if found.is_empty() {
+                return Err(self.no_layout(name));
+            }
+            found.sort_by_key(|l| l.tab_order);
+            for l in found {
+                let name = free.take(&l.name);
+                copy_layout(&mut d, &src, l, &name, &renames, &mut links);
+                added.push((l, name));
+            }
         }
         let placed = links.clone();
         links.extend(copied.iter().flat_map(|b| b.objects.iter().map(|(from, to)| (*from, *to))));
@@ -162,9 +182,12 @@ impl Source {
         let cleared = adopt_record_xdicts(&mut d, &src, &copied, &placed) + copy_fields(&mut d, &fields, &links);
 
         let mut notes = src.read_notes.clone();
-        // Of the files, those that came along: this drawing's block of the same name was kept over the file's.
+        // Of the files, those the layouts show: this drawing's block of the same name was kept over the file's, and the
+        // blocks that only that one used came along without being shown.
         let mut came: BTreeSet<&str> = src.layouts.iter().flat_map(|l| l.entities.iter()).filter_map(|e| image_path(e)).collect();
-        for b in src.blocks.iter().filter(|(name, _)| renames.exact.contains_key(*name)).map(|(_, b)| b) {
+        let reached = blocks_shown_by(&src, src.layouts.iter().flat_map(|l| l.entities.iter()), |n| renames.copied_definition(&src, n));
+        let shown = src.blocks.values().filter(|b| renames.exact.contains_key(&b.name) && reached.contains(&b.name.to_ascii_uppercase()));
+        for b in shown {
             came.extend(b.xref_path.as_deref().into_iter().chain(b.entities.iter().filter_map(|e| image_path(e))));
         }
         notes.extend(elsewhere.into_iter().filter(|(path, _)| came.contains(path.as_str())).map(|(_, note)| note));
@@ -197,9 +220,11 @@ impl Source {
         let mut named: BTreeSet<String> = image::paths(src).into_iter().collect();
         named.extend(src.blocks.values().filter_map(|b| b.xref_path.clone()));
         let mut full: BTreeMap<String, String> = BTreeMap::new();
+        let mut searches = image::MAX_IMAGE_FILES;
         for path in named {
-            let here = host.and_then(|h| xref::find_file(&path, Some(h)));
-            let Some(file) = xref::find_file(&path, Some(&there)) else {
+            let there = xref::find_file_within(&path, Some(&there), &mut searches);
+            let here = host.and_then(|h| xref::find_file_within(&path, Some(h), &mut searches));
+            let Some(file) = there else {
                 if let Some(here) = here {
                     let note = format!("{path}: not found from the folder of {}; {} is shown instead.", self.name, here.display());
                     notes.push((path, note));
@@ -236,6 +261,46 @@ impl Source {
     }
 }
 
+/// Give `src` back the layers `file` has for the xrefs that come along, with their settings there and the linetypes they
+/// name: `src` was read without loading its xrefs, so nothing is on those layers and PURGE took them. The layers of an
+/// xref that gets another name here get it too.
+fn keep_xref_layers(src: &mut Drawing, file: &Drawing, renames: &Renames) {
+    let xrefs = src.blocks.values().filter(|b| b.xref_path.is_some());
+    let xrefs: BTreeMap<String, String> = xrefs.filter_map(|b| Some((b.name.to_ascii_uppercase(), renames.get(&b.name)?.clone()))).collect();
+    let here = |n: &str| n.split_once('|').and_then(|(x, own)| Some(format!("{}|{own}", xrefs.get(&x.to_ascii_uppercase())?)));
+    let layers: Vec<_> = file.layers.iter().filter(|l| here(&l.name).is_some()).cloned().collect();
+    let used: BTreeSet<String> = layers.iter().map(|l| l.linetype.to_ascii_uppercase()).collect();
+    let linetypes: Vec<_> = file.linetypes.iter().filter(|t| used.contains(&t.name.to_ascii_uppercase())).cloned().collect();
+    let used: BTreeSet<String> = linetypes.iter().flat_map(|t| &t.pattern).filter_map(|e| Some(e.style.as_ref()?.to_ascii_uppercase())).collect();
+    let styles: Vec<_> = file.text_styles.iter().filter(|t| used.contains(&t.name.to_ascii_uppercase())).cloned().collect();
+    merge_named(&mut src.layers, &layers, |l| &l.name);
+    merge_named(&mut src.linetypes, &linetypes, |t| &t.name);
+    merge_named(&mut src.text_styles, &styles, |t| &t.name);
+    if xrefs.iter().all(|(from, to)| to.eq_ignore_ascii_case(from)) {
+        return;
+    }
+    let rename = |n: &mut String| {
+        if let Some(to) = here(n) {
+            *n = to;
+        }
+    };
+    for l in &mut src.layers {
+        rename(&mut l.name);
+        rename(&mut l.linetype);
+    }
+    src.linetypes.iter_mut().for_each(|t| rename(&mut t.name));
+    for l in &mut src.layouts {
+        l.entities.modify_each(
+            |e| matches!(e.kind, EntityKind::Viewport(_)).then_some(()),
+            |e, ()| {
+                if let EntityKind::Viewport(v) = &mut e.kind {
+                    v.frozen_layers.iter_mut().chain(v.layer_colors.iter_mut().map(|(n, _)| n)).for_each(rename);
+                }
+            },
+        );
+    }
+}
+
 /// The file an image names.
 fn image_path(e: &Entity) -> Option<&str> {
     if let EntityKind::Image(i) = &e.kind { Some(&i.path) } else { None }
@@ -253,21 +318,44 @@ fn read_bytes(path: &str) -> Result<Vec<u8>> {
     Err(bad(ID, format!("{path}: paths are not available on the web; pass `data`")))
 }
 
-/// `name`, or `name (2)`, `name (3)`… when this drawing has a layout of that name.
-fn free_name(d: &Drawing, name: &str) -> String {
-    let taken = |n: &str| d.layouts.iter().any(|l| l.name.eq_ignore_ascii_case(n));
-    if !taken(name) {
-        return name.to_string();
-    }
-    // Room for the number within the longest layout name.
-    let base: String = name.chars().take(240).collect();
-    (2..=d.layouts.len().saturating_add(2)).map(|i| format!("{base} ({i})")).find(|n| !taken(n)).unwrap_or(base)
+/// The layout names a drawing has, without letter case, to find free ones among: a damaged file can bring thousands of
+/// layouts of one name.
+struct LayoutNames {
+    taken: BTreeSet<String>,
+    /// The first number that may be free after a name.
+    next: BTreeMap<String, usize>,
 }
 
-/// Copy layout `l` of `src` into `d` as its last tab. `links` gets each object's handle there and
-/// here. Returns the name it got.
-fn copy_layout(d: &mut Drawing, src: &Drawing, l: &Layout, renames: &Renames, links: &mut BTreeMap<Handle, Handle>) -> String {
-    let name = free_name(d, &l.name);
+impl LayoutNames {
+    fn of(d: &Drawing) -> LayoutNames {
+        LayoutNames { taken: d.layouts.iter().map(|l| l.name.to_ascii_lowercase()).collect(), next: BTreeMap::new() }
+    }
+
+    /// `name`, or `name (2)`, `name (3)`… when it is taken.
+    fn free(&mut self, name: &str) -> String {
+        let taken = |n: &str| self.taken.contains(&n.to_ascii_lowercase());
+        if !taken(name) {
+            return name.to_string();
+        }
+        // Room for the number within the longest layout name.
+        let base: String = name.chars().take(240).collect();
+        let i = self.next.entry(base.to_ascii_lowercase()).or_insert(2);
+        while taken(&format!("{base} ({i})")) {
+            *i += 1;
+        }
+        format!("{base} ({i})")
+    }
+
+    fn take(&mut self, name: &str) -> String {
+        let name = self.free(name);
+        self.taken.insert(name.to_ascii_lowercase());
+        name
+    }
+}
+
+/// Copy layout `l` of `src` into `d` as its last tab, called `name`. `links` gets each object's handle there and
+/// here.
+fn copy_layout(d: &mut Drawing, src: &Drawing, l: &Layout, name: &str, renames: &Renames, links: &mut BTreeMap<Handle, Handle>) {
     let mut entities = cadcraft_doc::EntityStore::new();
     for e in l.entities.iter() {
         let c = adopt(d, src, e, renames);
@@ -282,7 +370,7 @@ fn copy_layout(d: &mut Drawing, src: &Drawing, l: &Layout, renames: &Renames, li
     });
     let tab_order = d.layouts.iter().map(|l| l.tab_order).max().unwrap_or(0).saturating_add(1);
     d.layouts.push(Layout {
-        name: name.clone(),
+        name: name.to_string(),
         tab_order,
         page,
         entities,
@@ -293,7 +381,6 @@ fn copy_layout(d: &mut Drawing, src: &Drawing, l: &Layout, renames: &Renames, li
         flags: l.flags,
         block_name: None,
     });
-    name
 }
 
 /// The page setup of a layout of `src` for `d`, which gets the plot style table it names if that
@@ -555,7 +642,7 @@ pub(super) fn run_template(s: &mut Session, p: &Value) -> Result<Value> {
             let mut names: Vec<String> = Vec::new();
             for v in all {
                 let n = v.as_str().ok_or_else(|| bad(ID, "`layouts` is a list of layout names"))?;
-                let n = source.drawing.layout(n).map(|l| l.name.clone()).ok_or_else(|| source.no_layout(n))?;
+                let n = source.exact_name(n).ok_or_else(|| source.no_layout(n))?;
                 if !names.contains(&n) {
                     names.push(n);
                 }

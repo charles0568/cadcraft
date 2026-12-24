@@ -2,7 +2,6 @@
 //! open drawing with their page setup, objects and the named objects they use, read from real DXF
 //! and DWG files.
 
-use cadcraft_engine::cmd::file::{IoHooks, set_io};
 use cadcraft_engine::doc::{Drawing, Entity, EntityKind, Layout, PlotStyleTable, RawTag, Space, Ucs, Viewport};
 use cadcraft_engine::{Input, Session};
 use cadcraft_geom::Vec3;
@@ -13,11 +12,8 @@ use crate::temp_dir::TempDir;
 fn hooks() {
     #[cfg(not(any(target_arch = "wasm32", all(target_os = "freebsd", target_arch = "aarch64"))))]
     cadcraft_io::dwg_worker::allow_in_process();
-    set_io(IoHooks {
-        read: |bytes, name| cadcraft_io::read(bytes, name).map_err(|e| e.to_string()),
-        write: |d, name| cadcraft_io::write(d, name).map_err(|e| e.to_string()),
-        plot: None,
-    });
+    // One set for the whole test binary, plotting included: the first one installed stays.
+    crate::refedit_xref::hooks();
 }
 
 fn run(s: &mut Session, id: &str, p: Value) -> Value {
@@ -316,6 +312,115 @@ fn images_and_xrefs_are_found_from_the_templates_folder() {
     assert_eq!(d.block("stamp").unwrap().xref_status, cadcraft_engine::doc::XrefStatus::Loaded);
 }
 
+/// The layers of an xref on the sheet keep the settings the template has for them, also when the xref has to get
+/// another name here.
+#[test]
+fn the_layers_of_an_xref_keep_the_templates_settings() {
+    hooks();
+    // The second is a generated name: where it is taken, the template's gets another.
+    for (name, taken) in [("title", false), ("$TD_AUDIT_GENERATED_(1)", true)] {
+        let dir = TempDir::new("layout-template-xref-layers");
+        let mut title = Session::new();
+        for layer in ["Guides", "Frame", "Text"] {
+            run(&mut title, "layer.new", json!({ "name": layer, "color": 1, "current": true }));
+            run(&mut title, "line", json!({ "points": [[0, 0], [9, 9]] }));
+        }
+        save(&mut title, &dir, "title.dxf");
+        let mut office = Session::new();
+        let path = save(&mut office, &dir, "office.dxf");
+        let viewport = run(&mut office, "layout.new", json!({ "name": "A1" }))["viewport"].clone();
+        run(&mut office, "layout.set", json!({ "name": "A1" }));
+        run(&mut office, "xattach", json!({ "path": "title.dxf", "name": name }));
+        run(&mut office, "linetype", json!({ "load": "HIDDEN" }));
+        run(&mut office, "layer.set", json!({ "name": format!("{name}|Guides"), "frozen": true }));
+        run(&mut office, "layer.set", json!({ "name": format!("{name}|Frame"), "color": 6, "linetype": "HIDDEN" }));
+        run(&mut office, "viewport.set", json!({ "handle": viewport, "freeze": [format!("{name}|Text")] }));
+        run(&mut office, "qsave", json!({}));
+
+        let mut s = Session::new();
+        save(&mut s, &dir, "job.dxf");
+        if taken {
+            run(&mut s, "xattach", json!({ "path": "title.dxf", "name": name }));
+        }
+        let r = run(&mut s, "layout.template", json!({ "path": path, "layouts": ["A1"] }));
+        let d = s.doc().unwrap();
+        let l = d.layout("A1").unwrap();
+        let xref = l.entities.iter().find_map(|e| if let EntityKind::Insert(i) = &e.kind { Some(i.block.clone()) } else { None }).unwrap();
+        assert_eq!(xref != name, taken, "{r}");
+        let layer = |x: &str, n: &str| d.layer(&format!("{x}|{n}")).unwrap_or_else(|| panic!("{x}|{n}: {r}")).clone();
+        assert!(layer(&xref, "Guides").frozen);
+        let frame = layer(&xref, "Frame");
+        assert_eq!((frame.color, frame.linetype.as_str()), (cadcraft_engine::doc::color::Color::Index(6), "HIDDEN"));
+        assert!(d.linetype("HIDDEN").is_some());
+        let of_sheet = l.entities.iter().filter_map(|e| if let EntityKind::Viewport(v) = &e.kind { Some(&v.frozen_layers) } else { None });
+        assert_eq!(of_sheet.flatten().collect::<Vec<_>>(), [&format!("{xref}|Text")]);
+        if taken {
+            assert!(!layer(name, "Guides").frozen, "this drawing's own xref keeps its settings");
+        }
+    }
+}
+
+/// A damaged file with two layouts of one name gives both, each once.
+#[test]
+fn two_layouts_of_one_name_both_come() {
+    hooks();
+    let dir = TempDir::new("layout-template-twice");
+    let mut two = Session::new();
+    for (name, x) in [("One", 3), ("Two", 7)] {
+        run(&mut two, "layout.new", json!({ "name": name }));
+        run(&mut two, "layout.set", json!({ "name": name }));
+        run(&mut two, "line", json!({ "points": [[0, 0], [x, 0]] }));
+    }
+    let path = save(&mut two, &dir, "two.dxf");
+    let text = String::from_utf8(std::fs::read(&path).unwrap()).unwrap();
+    std::fs::write(&path, text.replace("\nTwo\n", "\nOne\n").replace("\r\nTwo\r\n", "\r\nOne\r\n")).unwrap();
+    let mut s = Session::new();
+    let r = run(&mut s, "layout.template", json!({ "path": path, "layouts": "One" }));
+    let d = s.doc().unwrap();
+    let ends = |n: &str| -> Vec<f64> {
+        d.layout(n).unwrap().entities.iter().filter_map(|e| if let EntityKind::Line(l) = &e.kind { Some(l.b.x) } else { None }).collect()
+    };
+    // As opening the file shows them: what both hold is read onto the first.
+    assert_eq!((ends("One"), ends("One (2)")), (vec![3.0, 7.0], vec![]), "{r}");
+    assert_eq!(r["layouts"].as_array().unwrap().len(), 2, "{r}");
+}
+
+/// Layouts whose names differ only in letter case are asked for by their own spelling: ticking one brings that one.
+#[test]
+fn layouts_named_in_other_letter_case_come_as_asked() {
+    hooks();
+    let dir = TempDir::new("layout-template-case");
+    let mut two = Session::new();
+    for (name, x) in [("Sheet", 3), ("Other", 7)] {
+        run(&mut two, "layout.new", json!({ "name": name }));
+        run(&mut two, "layout.set", json!({ "name": name }));
+        run(&mut two, "line", json!({ "points": [[0, 0], [x, 0]] }));
+    }
+    let path = save(&mut two, &dir, "case.dxf");
+    let text = String::from_utf8(std::fs::read(&path).unwrap()).unwrap();
+    std::fs::write(&path, text.replace("\nOther\n", "\nSHEET\n").replace("\r\nOther\r\n", "\r\nSHEET\r\n")).unwrap();
+    let listed = run(&mut Session::new(), "layout.template", json!({ "path": path, "list": true }));
+    let listed: Vec<&str> = listed["layouts"].as_array().unwrap().iter().filter_map(|l| l["name"].as_str()).collect();
+    assert_eq!(listed[listed.len() - 2..], ["Sheet", "SHEET"], "the file keeps both: {listed:?}");
+    for (asked, line) in [(json!(["SHEET"]), 7.0), (json!(["Sheet"]), 3.0), (json!("SHEET"), 7.0), (json!("Sheet"), 3.0)] {
+        let mut s = Session::new();
+        let r = run(&mut s, "layout.template", json!({ "path": path, "layouts": asked }));
+        let added = r["layouts"].as_array().unwrap();
+        assert_eq!(added.len(), 1, "{asked}: {r}");
+        let name = added[0]["name"].as_str().unwrap();
+        let ends: Vec<f64> = s
+            .doc()
+            .unwrap()
+            .layout(name)
+            .unwrap()
+            .entities
+            .iter()
+            .filter_map(|e| if let EntityKind::Line(l) = &e.kind { Some(l.b.x) } else { None })
+            .collect();
+        assert_eq!(ends, vec![line], "{asked}: {r}");
+    }
+}
+
 /// A reference whose file is gone from the template's folder shows this drawing's file of the same
 /// name, as any reference does, and the command says so.
 #[test]
@@ -345,6 +450,47 @@ fn a_file_of_the_same_name_shown_instead_is_reported() {
     run(&mut own, "block", json!({ "name": "stamp", "base": [0, 0], "handles": [circle] }));
     save(&mut own, &dir, "job/own.dxf");
     let r = run(&mut own, "layout.template", json!({ "path": path, "layouts": ["Layout1"] }));
+    assert!(!reported(&r), "{r}");
+}
+
+/// Where this drawing keeps its own block, one that only the file's block used still comes along, but what it shows
+/// is not on the sheet: no note says that a file is shown instead for it.
+#[test]
+fn a_file_shown_instead_is_not_reported_for_a_block_nothing_shows() {
+    hooks();
+    cadcraft_engine::cmd::file::set_image_decoder(|bytes| cadcraft_io::raster::decode(bytes).map_err(|e| e.to_string()));
+    let dir = TempDir::new("layout-template");
+    std::fs::create_dir_all(dir.path_str("office")).unwrap();
+    std::fs::create_dir_all(dir.path_str("job")).unwrap();
+    let logo = cadcraft_io::raster::encode_png(&cadcraft_engine::doc::Raster::new(2, 1, vec![255; 8]).unwrap()).unwrap();
+    dir.file("job/logo.png", &logo);
+    let mut office = Session::new();
+    let path = save(&mut office, &dir, "office/office.dxf");
+    dir.file("office/logo.png", &logo);
+    let last = |s: &Session| s.doc().unwrap().model.iter().last().unwrap().handle.hex();
+    run(&mut office, "imageattach", json!({ "path": "logo.png", "at": [0, 0], "width": 10 }));
+    let image = last(&office);
+    run(&mut office, "block", json!({ "name": "CHILD", "base": [0, 0], "handles": [image], "keep": "delete" }));
+    run(&mut office, "insert", json!({ "name": "CHILD", "at": [0, 0] }));
+    let child = last(&office);
+    run(&mut office, "block", json!({ "name": "PARENT", "base": [0, 0], "handles": [child], "keep": "delete" }));
+    run(&mut office, "layout.set", json!({ "name": "Layout1" }));
+    run(&mut office, "insert", json!({ "name": "PARENT", "at": [0, 0] }));
+    run(&mut office, "qsave", json!({}));
+    std::fs::remove_file(dir.path_str("office/logo.png")).unwrap();
+    let reported = |r: &Value| r["notes"].as_array().unwrap().iter().any(|n| n.as_str().unwrap().starts_with("logo.png: not found"));
+
+    let mut plain = Session::new();
+    save(&mut plain, &dir, "job/job.dxf");
+    let r = run(&mut plain, "layout.template", json!({ "path": path, "layouts": ["Layout1"] }));
+    assert!(reported(&r), "the picture is shown where the block comes along: {r}");
+
+    let mut own = Session::new();
+    let circle = run(&mut own, "circle", json!({ "center": [0, 0], "radius": 1 }))["handle"].clone();
+    run(&mut own, "block", json!({ "name": "PARENT", "base": [0, 0], "handles": [circle] }));
+    save(&mut own, &dir, "job/own.dxf");
+    let r = run(&mut own, "layout.template", json!({ "path": path, "layouts": ["Layout1"] }));
+    assert!(own.doc().unwrap().block("CHILD").is_some(), "{r}");
     assert!(!reported(&r), "{r}");
 }
 
