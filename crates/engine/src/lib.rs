@@ -152,6 +152,9 @@ pub struct Session {
     /// The message of the first input a running command refused ([`Session::take_refusal`]).
     refusal: Option<String>,
     pub last_command: Option<String>,
+    /// The number in `commands_started` of the start that set `last_command`: a command that was refused is counted
+    /// there too, but Enter does not repeat it.
+    pub last_command_number: u64,
     /// Last TSV payload and optional text height passed to [`Session::start_paste_table`], so
     /// pressing Enter to repeat `pastetable` restarts interactive placement.
     pub(crate) last_paste_table: Option<(String, Option<f64>)>,
@@ -289,6 +292,7 @@ impl Session {
             echoed: 0,
             refusal: None,
             last_command: None,
+            last_command_number: 0,
             last_paste_table: None,
             last_paste_image: None,
             last_point: Vec2::ZERO,

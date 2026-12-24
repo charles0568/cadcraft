@@ -472,6 +472,8 @@ pub struct CadApp {
     pub array_dlg: Option<arraydlg::ArrayDlgState>,
     /// The Adjust Image window was asked for and its command still runs ([`imagedlg`]).
     pub image_dlg: bool,
+    /// Which command (`Session::last_command_number`) last asked for that window.
+    pub image_dlg_started: Option<u64>,
     /// The Edit Attributes dialog ([`attedit`]).
     pub attedit: attedit::State,
     /// The Edit Block Definition dialog ([`bedit`]).
@@ -599,6 +601,7 @@ impl CadApp {
             rename_dlg: None,
             array_dlg: None,
             image_dlg: false,
+            image_dlg_started: None,
             attedit: attedit::State::default(),
             bedit: bedit::State::default(),
             wblock: wblock::State::default(),
@@ -803,20 +806,25 @@ impl CadApp {
 
     /// Start a command as if typed (interactive when it has prompts).
     pub fn start(&mut self, name: &str) {
+        self.start_or_error(name);
+    }
+
+    /// [`CadApp::start`], also returning the error echoed when the command is refused.
+    fn start_or_error(&mut self, name: &str) -> Option<String> {
         if clipboard::defer(self, name, None) {
-            return;
+            return None;
         }
         // Starting another command drops a paste still waiting for the clipboard.
         if !self.paste.running {
             self.paste.cancel();
         }
         if menus::run_ui_command(self, name, &Value::Null).is_some() {
-            return;
+            return None;
         }
         self.sync_bars();
-        if let Err(e) = self.session.start(name) {
-            self.session.echo(e.to_string());
-        }
+        let error = self.session.start(name).err()?.to_string();
+        self.session.echo(error.clone());
+        Some(error)
     }
 
     /// Submit a line of command-line text. A refused line is echoed to the history; the error is
@@ -836,10 +844,9 @@ impl CadApp {
         if text.trim().is_empty()
             && !self.session.prompting()
             && let Some(name) = self.session.last_command.clone()
-            && (arraydlg::owns_repeat(&name) || name == "imageadjust")
+            && (arraydlg::owns_repeat(&name) || (name == "imageadjust" && imagedlg::owns_repeat(self)))
         {
-            self.start(&name);
-            return None;
+            return self.start_or_error(&name);
         }
         if !self.session.prompting() {
             let first = text.split_whitespace().next().unwrap_or("");

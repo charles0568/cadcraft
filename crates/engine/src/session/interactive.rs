@@ -77,6 +77,7 @@ impl Session {
             return Err(EngineError::Disabled(id.into(), why));
         }
         self.last_command = Some(id.to_string());
+        self.last_command_number = self.commands_started;
         self.echo(format!("Command: {}", id.to_ascii_uppercase()));
         let guarded = guard::Guarded::wrap(machine);
         let st = self.state()?;
@@ -153,6 +154,7 @@ impl Session {
                     self.cancel();
                 }
                 self.last_command = Some(lower.clone());
+                self.last_command_number = self.commands_started;
                 self.echo(format!("Command: {}", lower.to_ascii_uppercase()));
                 return self.lisp_run_command(&lower, f);
             }
@@ -205,6 +207,7 @@ impl Session {
             self.echo(format!(">>{}", spec.id.to_ascii_uppercase()));
         } else {
             self.last_command = Some(spec.id.to_string());
+            self.last_command_number = self.commands_started;
             self.echo(format!("Command: {}", spec.id.to_ascii_uppercase()));
         }
         match spec.interactive {

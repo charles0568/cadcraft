@@ -4,14 +4,14 @@
 
 Menu-breadth parity: a reference menu item counts as covered when a CADCraft command is registered under the same menu label. It measures breadth, not depth; see [target-app-parity.md](target-app-parity.md) for the weighted assessment.
 
-**Menu breadth: 307 / 491 items (63%)** · 507 registered commands.
+**Menu breadth: 307 / 491 items (63%)** · 509 registered commands.
 
 | Menu | Items | Covered | % |
 |---|---|---|---|
 | File | 22 | 13 | 59% |
 | Edit | 13 | 12 | 92% |
 | View | 75 | 38 | 51% |
-| Insert | 11 | 6 | 55% |
+| Insert | 11 | 5 | 45% |
 | Format | 27 | 26 | 96% |
 | Tools | 85 | 71 | 84% |
 | Draw | 87 | 56 | 64% |
@@ -76,6 +76,7 @@ A covered item is `headless: yes`: the command that covers it is in the engine r
 - Insert > PDF Underlay...: headless: no, reach: engine-gap (the underlay could be inserted by a command)
 - Insert > Raster Image Reference...: headless: no, reach: engine-gap (the reference could be inserted by a command)
 - Insert > Field...: headless: no, reach: engine-gap (fields could be inserted by a command)
+- Insert > Layout > Layout from Template...: headless: no, reach: engine-gap (layouts could be created by a command)
 - Insert > ACIS File...: headless: no, reach: engine-gap (the import could be a command)
 - Insert > Drawing Exchange Binary...: headless: no, reach: engine-gap (the import could be a command)
 - Format > Transparency: headless: no, reach: engine-gap (transparency could be set by a command)
