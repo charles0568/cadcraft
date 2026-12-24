@@ -2693,3 +2693,27 @@ menu	View	檢視
 	Specify vertex to add or remove	指定要加入或移除的頂點
 	Specify displacement destination	指定位移目標點
 	Base point:	基準點：
+	Add a boundary to enable OK: use {pick} or {select}.	要先加入邊界才能按「確定」：請用 {pick} 或 {select}。
+	An export of the drawing as shown: the drawing keeps its own file.	依目前顯示的樣子匯出圖面；圖面仍保留自己的檔案。
+	Binary DXF	二進位 DXF
+	Click empty space to clear the selection	按一下空白處即可清除選取
+	Turned off, the click starts a selection window and keeps what is selected.	關閉時，按一下會開始框選（選取視窗），並保留已選取的物件。
+	Dock the command line below the drawing	將指令列固定在圖面下方
+	Turned off, it floats over the drawing. Drag its top edge to show more or fewer lines.	關閉時，指令列會浮在圖面上。拖曳上緣可以顯示較多或較少行。
+	Editing text styles in the dialog.	正在對話方塊中編輯文字樣式。
+	File type	檔案類型
+	No drawing open.	沒有開啟的圖面。
+	Room Label...	房間標籤...
+	Save As (file picker)	另存新檔（檔案選擇器）
+	Save...	儲存...
+	Text Style Manager	文字樣式管理員
+	{name} was not imported: close the open window first.	未匯入 {name}：請先關閉開啟中的視窗。
+	Incomplete system clipboard DXF. Paste cancelled.	系統剪貼簿的 DXF 不完整，已取消貼上。
+	Incomplete system clipboard DXF. Using the original drawing copy.	系統剪貼簿的 DXF 不完整，改用原圖面的複本。
+@plural	{n} layout of this name	{n} 個同名配置|{n} 個同名配置
+	Choose a room label block	選擇房間標籤圖塊
+	Enter the area attribute tag	輸入面積屬性標籤
+	Choose the area unit	選擇面積單位
+	Select a closed room outline	選取封閉的房間外框
+	Enter table title	輸入表格標題
+	Enter attribute tags to include	輸入要包含的屬性標籤
