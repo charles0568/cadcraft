@@ -2400,3 +2400,192 @@ menu	Draw	繪圖
 menu	Edit	編輯
 menu	Modify	修改
 menu	View	檢視
+	A sheet of the width and height you type	使用您輸入的寬度和高度的圖紙
+	ATTDEF could not start	無法啟動 ATTDEF
+	Adjust...	調整...
+	Align below previous attribute definition	對齊至前一個屬性定義下方
+	All layouts	所有配置
+	Arc length	弧長
+	Base radius	底面半徑
+	Center the plotted model bounds on the printable area	將出圖的模型範圍置中於可列印區域
+	Create a plot style table and use it here	建立出圖型式表並用在這裡
+	Custom size	自訂尺寸
+	Delta Z	Z 增量
+	Distance from the printable area's lower-left corner; values range from −100000 to 100000 mm	與可列印區域左下角的距離；數值範圍為 −100000 到 100000 mm
+	Every layout, in tab order (not the Model tab)	所有配置，依標籤順序（不含「模型」標籤）
+	Height (in)	高度（英吋）
+	Height (mm)	高度（mm）
+	Image	影像
+	Image Position Lock	影像位置鎖定
+	Included angle	夾角
+	Insertion Point	插入點
+	Invert Other Layer States	反轉其他圖層的狀態
+	Invisible	不可見
+	Lock position	鎖定位置
+	Looking for the printer {device}...	正在尋找印表機 {device}...
+	Looking for the system printers	正在尋找系統印表機
+	Major radius	長軸半徑
+	Minor radius	短軸半徑
+	Mode	模式
+	Model-space offset placement is not supported by SVG	SVG 不支援模型空間的偏移放置
+	Not a point: {text}	不是點：{text}
+	Not a positive height: {text}	不是大於零的高度：{text}
+	Not an angle: {text}	不是角度：{text}
+	Not changed (edit them one reference at a time, in Edit Attributes): {tags}	未變更（請用「編輯屬性」一次編輯一個圖塊參考）：{tags}
+	Number of copies	份數
+	Offsets must be within ±100000 mm	偏移必須在 ±100000 mm 以內
+	Only this one	只有這一個
+	PDF on the paper chosen below	PDF，使用下方選擇的圖紙
+	Paper units	圖紙單位
+	Paper units per drawing unit, or a ratio such as 1:50	每個圖面單位等於多少圖紙單位，或輸入比例，例如 1:50
+	Pick the window's corners in the drawing	在圖面中點選視窗的兩個角點
+	Plot objects with their transparency (PLOTTRANSPARENCYOVERRIDE can override it)	依物件的透明度出圖（PLOTTRANSPARENCYOVERRIDE 可以取代此設定）
+	Plot several sheets	出圖多張圖紙
+	Preset	預設
+	Prompt	提示
+	Remember this plot style table for Model	為「模型」記住這個出圖型式表
+	Save these settings in the layout's page setup	將這些設定儲存到配置的頁面設置
+	Segment {n}	線段 {n}
+	Sent {target} to {device} (job {job})	已將 {target} 傳送到 {device}（工作 {job}）
+	Shift-click: invert this state on all other layers	Shift＋按一下：反轉其他所有圖層的這個狀態
+	Show object details when the cursor rests on an object	游標停在物件上時顯示物件詳細資料
+	Specify on-screen	在螢幕上指定
+	Tag	標籤
+	Text Settings	文字設定
+	The sheet as these settings plot it	依這些設定出圖的圖紙
+	The tag must not be empty or contain spaces	標籤不可空白，也不可包含空格
+	Top radius	頂面半徑
+	Turns	圈數
+	Type a paper size first	請先輸入圖紙尺寸
+	Type a size from {min} to {max} in	請輸入 {min} 到 {max} 英吋之間的尺寸
+	Type a size from {min} to {max} mm	請輸入 {min} 到 {max} mm 之間的尺寸
+	Verify	確認
+	What one paper-space unit is on this layout	這個配置上一個圖紙空間單位的實際大小
+	Width (in)	寬度（英吋）
+	Width (mm)	寬度（mm）
+	{n} layouts selected: a change applies to all of them	已選取 {n} 個配置：變更會套用到全部
+	{n} sheets	{n} 張圖紙
+	{n} sheets in one PDF, each with its own page setup (change them in the Page Setup Manager):	{n} 張圖紙合成一個 PDF，每張使用自己的頁面設置（可在頁面設置管理員中變更）：
+	{sheet} (prints only this sheet)	{sheet}（只列印這張圖紙）
+	New name	新名稱
+	Import PDF	匯入 PDF
+	Page number	頁碼
+	Password	密碼
+	Import text as TEXT	將文字匯入為 TEXT
+	Import filled shapes as solid hatches	將填滿的形狀匯入為實體剖面線
+	Use the PDF's line widths	使用 PDF 的線粗
+	Import failed: {error}	匯入失敗：{error}
+	Import Page	匯入頁面
+	The drawing this window was opened for is closed; nothing was imported.	開啟此視窗時的圖面已關閉；沒有匯入任何內容。
+	Clear All	全部清除
+	{selected}/{total} selected	已選取 {selected}/{total}
+	Page Setup	頁面設置
+	Plot Style	出圖型式
+	Publish to single multi-page PDF	發佈為單一多頁 PDF
+	Publish...	發佈...
+	DXF 2007 and later keep them. Use Save As to keep them in the drawing.	DXF 2007 及更新版本會保留它們。請使用「另存新檔」將它們保留在圖面中。
+	DXF 2013 and later keep them. Use Save As to keep them in the drawing.	DXF 2013 及更新版本會保留它們。請使用「另存新檔」將它們保留在圖面中。
+	(select)	（選取）
+	Pick point	點選點
+	No objects selected	未選取物件
+	Destination	目的地
+	File name and path	檔案名稱與路徑
+	Write Block was opened on another drawing; open it again.	「寫出圖塊」是在另一個圖面開啟的；請重新開啟。
+	A file path is required.	必須提供檔案路徑。
+	Select a block.	請選取一個圖塊。
+	Invalid base X coordinate.	基準點 X 座標無效。
+	Invalid base Y coordinate.	基準點 Y 座標無效。
+	{objects} written to "{path}".	已將 {objects} 寫入「{path}」。
+	The viewport of layout {name} is locked: unlock it to change its area	配置 {name} 的視埠已鎖定：解除鎖定後才能變更其區域
+	locked	已鎖定
+	Area of layout {name}	配置 {name} 的區域
+	{name}: draw its area	{name}：請畫出其區域
+	{name}: no area, click to give it one	{name}：沒有區域，按一下即可指定
+	Layout mode: click a rectangle to select it, click a grip and then where to put it, click twice on empty ground to add a layout, double-click to open	配置模式：按一下矩形即可選取；按一下掣點，再按一下要放置的位置；在空白處按兩下即可新增配置；按兩下矩形即可開啟
+	Reading the file	正在讀取檔案
+	Converting the DWG	正在轉換 DWG
+	Reading the DXF	正在讀取 DXF
+	Reading objects	正在讀取物件
+	Putting the drawing together	正在組合圖面
+	ATTEDIT: another command is still active.	ATTEDIT：另一個指令仍在執行中。
+	The attributes changed while this dialog was open. Review them and apply again.	此對話方塊開啟期間，屬性已變更。請檢查後再套用一次。
+	Attribute Editor	屬性編輯器
+	Block:	圖塊：
+	invisible	不可見
+	There is no file system here to open {file} from; choose the file instead.	此處沒有可開啟 {file} 的檔案系統；請改為選擇檔案。
+	Open cancelled: {file}	已取消開啟：{file}
+	Open cancelled: {file} and {count} more	已取消開啟：{file} 和另外 {count} 個檔案
+	user	使用者
+	Editing plot styles in the dialog.	正在對話方塊中編輯出圖型式。
+	No file picker available for import.	沒有可用於匯入的檔案選擇器。
+	No file picker available for export.	沒有可用於匯出的檔案選擇器。
+	New plot style table	新增出圖型式表
+	Color-dependent (.ctb): a style for each color	顏色相依 (.ctb)：每種顏色一個型式
+	Named (.stb): styles that layers and objects name	具名 (.stb)：由圖層和物件指定名稱的型式
+	Start from	起始來源
+	No table: object properties	無型式表：使用物件性質
+	Save in	儲存於
+	Plot styles folder: every drawing can use it	出圖型式資料夾：所有圖面都能使用
+	This drawing only	僅限此圖面
+	Rename {name}	重新命名 {name}
+	Only the file is renamed: drawings that keep a copy of the table keep its old name.	只會重新命名檔案：已保留型式表副本的圖面仍使用舊名稱。
+	This drawing's layouts that use the table follow the new name.	此圖面中使用該型式表的配置會改用新名稱。
+	Delete {name}?	要刪除 {name} 嗎？
+	The file is removed from the plot styles folder. Undo doesn't bring it back. Drawings that keep a copy of the table still plot with it.	檔案會從出圖型式資料夾中移除，且無法用「復原」救回。已保留型式表副本的圖面仍會用它出圖。
+	The table is removed from this drawing. Undo brings it back.	型式表會從此圖面中移除。可用「復原」救回。
+	drawing	圖面
+	folder	資料夾
+	Delete...	刪除...
+	Saved in the plot styles folder. A layout that chooses it takes a copy into the drawing; later changes to the file don't reach that copy.	儲存在出圖型式資料夾中。選用它的配置會將副本存入圖面；之後對檔案的變更不會影響該副本。
+	Kept in this drawing, which plots with it. The plot styles folder has a file of the same name, listed apart.	保留在此圖面中，並用於出圖。出圖型式資料夾中有同名檔案，另外列出。
+	Kept in this drawing only.	僅保留在此圖面中。
+	Model: {table}	模型：{table}
+	Use for Model	用於「模型」
+	Import JSON into drawing...	將 JSON 匯入圖面...
+	Export JSON...	匯出 JSON...
+	Plot styles folder:	出圖型式資料夾：
+	Open folder	開啟資料夾
+	There is no plot styles folder here: tables are kept in the drawing.	此處沒有出圖型式資料夾：型式表會保留在圖面中。
+	Skipped: {why}	已略過：{why}
+	Can't open the plot styles folder: {why}	無法開啟出圖型式資料夾：{why}
+	Save As and Export will write DXF and DWG files as version {version}	「另存新檔」和「匯出」會以 {version} 版本寫入 DXF 和 DWG 檔案
+	Save cancelled: the drawing is no longer saved to {path}. Save again to check the file it uses now.	已取消儲存：此圖面已不再儲存到 {path}。請再儲存一次，以檢查它目前使用的檔案。
+	{name} changed on disk	磁碟上的 {name} 已變更
+	Another program or person saved this file after you opened it. Overwrite replaces their changes with this drawing.	您開啟此檔案後，其他程式或使用者已儲存過它。「覆寫」會以此圖面取代他們的變更。
+	{name} could not be checked	無法檢查 {name}
+	The file could not be read to check whether someone else saved it ({reason}). Overwrite may replace their changes.	無法讀取檔案以檢查是否有其他人儲存過它（{reason}）。「覆寫」可能會取代他們的變更。
+	Save As keeps both: this drawing goes to a new file and the file on disk stays as it is.	「另存新檔」可兩者都保留：此圖面存到新檔案，磁碟上的檔案維持不變。
+	Overwrite	覆寫
+	Layout from Template needs a file system; it is not available in the browser.	「從樣板建立配置」需要檔案系統；無法在瀏覽器中使用。
+	Another command started while the file dialog was open; choose Layout from Template again.	檔案對話方塊開啟期間已啟動另一個指令；請再選擇一次「從樣板建立配置」。
+	added as {name}	新增為 {name}
+	Layout from Template	從樣板建立配置
+	Layouts to add from {file}:	要從 {file} 新增的配置：
+	Select all	全選
+	Adjust Image	調整影像
+	{count} images	{count} 個影像
+	Brightness	亮度
+	Contrast	對比
+	Fade	淡化
+	*VARIES* values stay as each image has them until you change them.	「*多種值*」會維持各影像原有的值，直到您變更為止。
+	Show the images as their files have them	依影像檔案原本的樣子顯示
+	Reverse left/right pan	反轉左右平移
+	Reverse up/down pan	反轉上下平移
+	Press a device button to find its row. Calibrate always stays available here.	按下裝置按鈕即可找到它所在的列。「校正」在此處一律可用。
+	Drag to resize; double-click to fit	拖曳可調整大小；按兩下可自動符合
+	Show only used colors	僅顯示使用中的顏色
+	Fit columns	調整欄寬
+	Used	使用中
+	styles selected	個型式已選取
+	Select all displayed styles	選取所有顯示的型式
+	Print in grayscale	以灰階列印
+	Color used by at least one object	至少有一個物件使用此顏色
+	Buttons	按鈕
+	Reset all bindings	重設所有按鈕設定
+	Button {n}	按鈕 {n}
+	Restore this button's default	還原此按鈕的預設值
+	Parameters, set through the ui.spacemouse control method	參數，透過 ui.spacemouse 控制方法設定
+	Search commands	搜尋指令
+@plural	{n} object selected	已選取 {n} 個物件|已選取 {n} 個物件
+@plural	{n} object	{n} 個物件|{n} 個物件
+@plural	{n} viewport	{n} 個視埠|{n} 個視埠
