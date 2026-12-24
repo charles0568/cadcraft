@@ -16,7 +16,7 @@ Menu-breadth parity: a reference menu item counts as covered when a CADCraft com
 | Tools | 85 | 71 | 84% |
 | Draw | 87 | 56 | 64% |
 | Dimension | 28 | 28 | 100% |
-| Modify | 113 | 54 | 48% |
+| Modify | 113 | 55 | 49% |
 | Window | 22 | 3 | 14% |
 | Help | 8 | 0 | 0% |
 
@@ -125,7 +125,6 @@ A covered item is `headless: yes`: the command that covers it is in the engine r
 - Draw > 3D Modeling > Setup > Drawing: headless: no, reach: engine-gap (3D solid and surface creation could be commands)
 - Draw > 3D Modeling > Setup > Profile: headless: no, reach: engine-gap (3D solid and surface creation could be commands)
 - Modify > Object > External Reference > Frame: headless: no, reach: engine-gap (the frame setting could be a command)
-- Modify > Object > Image > Adjust...: headless: no, reach: engine-gap (image settings could be commands)
 - Modify > Object > Image > Quality: headless: no, reach: engine-gap (image settings could be commands)
 - Modify > Object > Image > Transparency: headless: no, reach: engine-gap (image settings could be commands)
 - Modify > Object > Image > Frame: headless: no, reach: engine-gap (image settings could be commands)
