@@ -50,14 +50,14 @@ mod text;
 mod wipeout;
 mod xdata;
 
-pub use hyperlink::{HYPERLINK_APP, Hyperlink, check_hyperlink_text, hyperlink_in, set_hyperlink_in};
+pub use hyperlink::{HYPERLINK_APP, Hyperlink, MAX_WEB_ADDRESS, check_hyperlink_text, hyperlink_in, set_hyperlink_in, web_address};
 pub use xdata::{
     MAX_XDATA_APP_NAME, MAX_XDATA_CHUNK, MAX_XDATA_GROUPS, MAX_XDATA_STRING, RESERVED_XDATA_APPS, XdataError, check_xdata_app_name,
     check_xdata_groups, is_model_xdata, is_model_xdata_app, is_reserved_xdata_app, is_xdata_group, set_xdata_app, xdata_apps, xdata_of,
 };
 
 pub use arc_text::{ArcText, ArcTextAlign, ArcTextKept};
-pub use block::{Attrib, AttribModes, AttribProps, Insert, MultilineAttrib, TagKey, mtext_literal};
+pub use block::{Attrib, AttribModes, AttribProps, Insert, MultilineAttrib, SingleLineAsRead, TagKey, mtext_literal};
 pub use common::{Common, Handle, IMAGE_LOCK_APP, IMAGE_LOCK_PAYLOAD, Lineweight, RawTag, Transparency, xdata_locks_position};
 pub use curves::{Arc, Circle, Ellipse, Face3d, Line, LwPolyline, Point, PolyfaceMesh, Polyline3d, RayLine, Solid};
 pub use dim::{AssocSnap, DimAssoc, DimBreak, DimKind, DimMarks, Dimension, Inspection, JoggedRadius, Leader, MLeader};

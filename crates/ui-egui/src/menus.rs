@@ -158,6 +158,10 @@ pub fn is_ui_command(id: &str) -> bool {
 
 /// Run a UI-only command. `None` if `id` isn't one.
 pub fn run_ui_command(app: &mut CadApp, id: &str, params: &Value) -> Option<Result<Value, String>> {
+    // The interface's own commands know their short names (H, OP): one the user turned off starts nothing.
+    if cadcraft_engine::cmd::file::built_in_alias_off(id) {
+        return None;
+    }
     let result = crate::i18n::with_language(app.language(), || run_ui_command_inner(app, id, params));
     crate::layers::clear_inactive_delete_alert(app);
     result
@@ -177,6 +181,9 @@ fn route_ui_subsystems(app: &mut CadApp, id: &str, params: &Value) -> Option<Res
         return Some(r);
     }
     if let Some(r) = crate::bedit::route(app, id, params) {
+        return Some(r);
+    }
+    if let Some(r) = crate::link_open::route(app, id, params) {
         return Some(r);
     }
     if let Some(r) = crate::wblock::route(app, id, params) {
@@ -1043,9 +1050,12 @@ pub fn activate(app: &mut CadApp, id: &str) {
     // From the Start tab, Ctrl+Tab returns to the drawing that was current; from a drawing it moves to the neighbour.
     // With fewer than two drawings there is nothing to move to, and a command waiting for input is left alone.
     if matches!(id, "document.next" | "document.prev") {
-        if app.ui.start_tab && !app.session.docs.is_empty() {
+        if !can_cycle_drawings(app) {
+            return;
+        }
+        if app.ui.start_tab {
             app.ui.start_tab = false;
-        } else if app.session.docs.len() > 1 {
+        } else {
             let _ = app.run(id, json!({}));
         }
         return;
@@ -1059,6 +1069,11 @@ pub fn activate(app: &mut CadApp, id: &str) {
     }
     app.cmd.buffer.clear();
     app.start(id);
+}
+
+/// Whether Ctrl+Tab has a drawing to go to: any from the Start tab, another one from a drawing.
+pub(crate) fn can_cycle_drawings(app: &CadApp) -> bool {
+    app.session.docs.len() > usize::from(!app.ui.start_tab)
 }
 
 /// Activate the menu command `id` from a native menu bar, which takes the Edit menu's key
