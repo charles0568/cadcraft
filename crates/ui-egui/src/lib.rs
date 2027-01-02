@@ -581,6 +581,7 @@ impl CadApp {
         // The window draws frames, and `logic` ticks the session in each: an expression typed at
         // a prompt runs a slice per frame, so Esc reaches it.
         session.lisp_by_frames(true);
+        session.save_origin = cadcraft_engine::Origin::Person;
         session.no_file_system = services.no_file_system;
         CadApp {
             system_languages: Vec::new(),
@@ -882,6 +883,9 @@ impl CadApp {
         if let Some(r) = menus::run_ui_command(self, id, &params) {
             return r;
         }
+        if let Some(r) = self.recover_by_command(id, &params) {
+            return r;
+        }
         // The bars as the interface shows them now (a `ui.set` may have just changed one), and any
         // MENUBAR, TOOLBAR or RESTOREINTERFACE request applied at once.
         self.sync_bars();
@@ -979,6 +983,11 @@ impl CadApp {
         let lower = name.to_ascii_lowercase();
         let own = app_owns_name(&lower);
         let lisp_wins = !own && self.session.lisp_command_beats_alias(name);
+        // A built-in alias turned off can be a user alias too: that one routes as its command, as when typed.
+        let user = (!lisp_wins && cadcraft_engine::cmd::file::built_in_alias_off(name))
+            .then(|| cadcraft_engine::cmd::file::user_alias_command(name))
+            .flatten();
+        let name = user.as_deref().unwrap_or(name);
         if !lisp_wins && clipboard::defer(self, name, None) {
             return None;
         }
@@ -1041,8 +1050,8 @@ impl CadApp {
     }
 
     /// [`CadApp::cmdline`], but a command name nothing knows (no command, alias, UI command, LISP
-    /// command or system variable) runs `fallback` instead: Enter on a partly typed name accepts
-    /// the highlighted AutoComplete suggestion.
+    /// command or system variable, nor a built-in alias turned off) runs `fallback` instead: Enter
+    /// on a partly typed name accepts the highlighted AutoComplete suggestion.
     pub fn cmdline_or(&mut self, text: &str, fallback: Option<&str>) -> Option<String> {
         self.sync_bars();
         // An Adjust Image window whose command has ended goes before this line can start another
@@ -1058,10 +1067,16 @@ impl CadApp {
             return self.start_or_error(&name);
         }
         let mut unknown = None;
+        // A built-in alias the user turned off starts nothing, not the first suggestion either.
+        let mut off = false;
         if !self.session.prompting() {
             let first = text.split_whitespace().next().unwrap_or("");
             // `cmd {json}` is a programmatic call: the engine runs it with those parameters.
-            let json_form = text.trim_start().get(first.len()..).is_some_and(|rest| rest.trim_start().starts_with('{'));
+            let json = text.trim_start().get(first.len()..).map(str::trim).filter(|rest| rest.starts_with('{'));
+            if let Some(shown) = json.and_then(|json| self.recover_by_typed(first, json)) {
+                return shown;
+            }
+            let json_form = json.is_some();
             // A name typed with the Greek keyboard layout active (ΨΛΟΣΕ for CLOSE) is the Latin name's
             // keys, unless it is a command of its own, as it is when the engine starts it: the
             // interface's own commands answer to it too (CLOSE asks about unsaved changes).
@@ -1087,6 +1102,7 @@ impl CadApp {
                 name
             };
             let rename_with_inputs = !alone && matches!(name.as_str(), "rename" | "ren");
+            off = cadcraft_engine::cmd::file::built_in_alias_off(&name);
             if !first.is_empty() && !lisp_wins && !json_form && !rename_with_inputs && menus::run_ui_command(self, &name, &Value::Null).is_some() {
                 // With no file system (the web) a typed `OPEN plan.dxf` can only show the picker:
                 // say the name was not used rather than drop it unseen. `name` is the command as it
@@ -1114,7 +1130,7 @@ impl CadApp {
         self.sync_bars();
         let e = match (r, fallback) {
             (Ok(()), _) => return None,
-            (Err(cadcraft_engine::EngineError::UnknownCommand(_)), Some(f)) => return self.cmdline(f),
+            (Err(cadcraft_engine::EngineError::UnknownCommand(_)), Some(f)) if !off => return self.cmdline(f),
             (Err(e), _) => e.to_string(),
         };
         self.session.echo(e.clone());
@@ -1824,8 +1840,28 @@ impl CadApp {
         self.synthetic_injected = true;
     }
 
+    /// Control commands and the input they queue have the same save policy, even when
+    /// the client runs without folder restrictions and the input arrives a frame later.
+    fn with_control_input<T>(&mut self, run: impl FnOnce(&mut Self) -> T) -> T {
+        let origin = std::mem::replace(&mut self.session.save_origin, cadcraft_engine::Origin::Program);
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(self)));
+        self.session.save_origin = origin;
+        match result {
+            Ok(value) => value,
+            Err(panic) => std::panic::resume_unwind(panic),
+        }
+    }
+
     /// Lay out the whole window. This is the only place with a real UI pass.
     pub fn ui(&mut self, ui: &mut egui::Ui) {
+        if self.synthetic_injected {
+            self.with_control_input(|app| app.ui_pass(ui));
+        } else {
+            self.ui_pass(ui);
+        }
+    }
+
+    fn ui_pass(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let first_pass = ctx.current_pass_index() == 0;
         if first_pass {
@@ -2144,6 +2180,47 @@ mod tests {
 
     fn app() -> CadApp {
         CadApp::new(Session::empty(), Services::default())
+    }
+
+    #[test]
+    fn a_panicking_control_pass_returns_saves_to_the_person_at_the_window() {
+        let mut a = app();
+        a.guarded(&egui::Context::default(), |app| {
+            app.with_control_input(|_| panic!("injected input failed"));
+        });
+        assert_eq!(a.fault.strikes, 1, "the window's panic guard still sees the failure");
+        assert_eq!(a.session.save_origin, cadcraft_engine::Origin::Person);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn confined_frames_keep_the_windows_lock_alive_but_cannot_claim_another() {
+        use cadcraft_engine::autosave::Autosaver;
+        use cadcraft_engine::drawlock::{Locks, lock_path};
+        use cadcraft_engine::file_access::AutomationRoots;
+        use std::time::{Duration, SystemTime};
+
+        let path = std::env::temp_dir().join(format!("cadcraft-heartbeat-{}.dxf", std::process::id()));
+        let other = path.with_extension("dwg");
+        let ctx = egui::Context::default();
+        let mut a = app();
+        a.session.new_drawing(false);
+        a.session.state_mut().unwrap().path = Some(path.to_string_lossy().into_owned());
+        a.autosave = Some(Autosaver::new("window").with_locks(Locks::with_heartbeat(Duration::ZERO)));
+        a.guarded_logic(&ctx);
+        let lock = lock_path(&path);
+        let before = SystemTime::now() - Duration::from_secs(30);
+        std::fs::OpenOptions::new().write(true).open(&lock).unwrap().set_modified(before).unwrap();
+
+        a.session.new_drawing(false);
+        a.session.state_mut().unwrap().path = Some(other.to_string_lossy().into_owned());
+        a.agent_input_roots = Some(AutomationRoots::none());
+        a.guarded_logic(&ctx);
+        let refreshed = std::fs::metadata(&lock).unwrap().modified().unwrap();
+        let claimed = lock_path(&other).exists();
+        a.autosave.as_mut().unwrap().shutdown();
+        assert!(refreshed > before, "the running window must keep its own lock fresh");
+        assert!(!claimed, "agent input cannot take a new lock outside its folders");
     }
 
     /// One real UI frame, with the OS reporting `system` as its appearance.
