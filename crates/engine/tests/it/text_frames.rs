@@ -113,7 +113,7 @@ fn every_kind_of_text_lies_inside_every_shape_with_the_gap_asked_for() {
         t.backwards = true;
     });
     let lines = made(&mut s, "mtext", json!({"at": [40, 40], "height": 2.5, "rotation": 15, "text": "one\\Ptwo and more\\Pg"}));
-    let tag = made(&mut s, "attdef", json!({"at": [90, 0], "height": 2.5, "tag": "ROOM", "value": "a much longer value"}));
+    let tag = made(&mut s, "attdef", json!({"at": [90, 0], "height": 2.5, "tag": "ROOM", "default": "a much longer value"}));
     let all = [plain, turned, aligned, flipped, lines, tag];
     for shape in SHAPES {
         let tight = framed(&mut s, &all, json!({"shape": shape, "offset": 0}));
@@ -122,11 +122,19 @@ fn every_kind_of_text_lies_inside_every_shape_with_the_gap_asked_for() {
             let (t, w) = (gap(&s, h, tight[i]), gap(&s, h, wide[i]));
             assert!(t > -1e-6, "{shape} {i}: the text crosses its frame by {}", -t);
             assert!(w > t + 1e-3, "{shape} {i}: a larger offset leaves a larger gap");
+            // Every side, radius and round end moves out by the offset times the text height;
+            // the aligned text (2) has a height of its own.
+            if i != 2 {
+                assert!((w - t - 0.5 * 2.5).abs() < 1e-6, "{shape} {i}: the gap grew by {}", w - t);
+            }
         }
     }
     // The tag is what an attribute definition shows, not its longer value.
-    let (short, long) = (framed(&mut s, &[tag], json!({"shape": "rectangle"}))[0], framed(&mut s, &[lines], json!({"shape": "rectangle"}))[0]);
-    assert!(size(&s, short, 0.0).x < size(&s, long, 15.0).x);
+    let room = text(&mut s, [90.0, 20.0], 2.5, 0.0, "ROOM");
+    let longer = text(&mut s, [90.0, 40.0], 2.5, 0.0, "a much longer value");
+    let f = framed(&mut s, &[tag, room, longer], json!({"shape": "rectangle"}));
+    assert!(size(&s, f[0], 0.0).dist(size(&s, f[1], 0.0)) < 1e-9);
+    assert!(size(&s, f[2], 0.0).x > size(&s, f[0], 0.0).x + 1.0, "the default would make a wider frame");
 }
 
 #[test]
@@ -205,6 +213,9 @@ fn what_has_no_text_to_frame_is_counted_and_alone_refused() {
         json!({"handles": [word.hex()], "shape": "star"}),
         json!({"handles": [word.hex()], "size": "small"}),
         json!({"handles": [word.hex()], "same": "depth"}),
+        json!({"handles": [word.hex()], "shape": 5}),
+        json!({"handles": [word.hex()], "size": true}),
+        json!({"handles": [word.hex()], "same": 1}),
     ] {
         assert!(s.execute("tcircle", &p).is_err(), "{p}");
     }
@@ -303,11 +314,15 @@ fn an_annotative_text_is_framed_at_the_size_it_is_drawn() {
     let plain = size(&s, f, 0.0);
     s.execute("setvar", &json!({"name": "CANNOSCALE", "value": "1:10"})).unwrap();
     let scale = s.doc().unwrap().current_anno_scale();
-    assert!(scale.factor() > 1.0, "{scale:?}");
+    let factor = scale.factor();
+    assert!(factor > 1.0, "{scale:?}");
     change(&mut s, h, |e| e.common.anno_scales = vec![scale]);
     let f = framed(&mut s, &[h], json!({"shape": "rectangle"}))[0];
     let scaled = size(&s, f, 0.0);
-    assert!(scaled.x > plain.x * 2.0 && scaled.y > plain.y * 2.0, "{plain:?} {scaled:?}");
+    assert!(
+        (scaled.x - plain.x * factor).abs() < 1e-6 * scaled.x && (scaled.y - plain.y * factor).abs() < 1e-6 * scaled.y,
+        "{plain:?} {scaled:?} {factor}"
+    );
 }
 
 /// The letters of a vertical style stand below each other, and the frame is round the column.
@@ -332,6 +347,27 @@ fn a_column_of_letters_is_framed_from_top_to_bottom() {
 }
 
 #[test]
+fn a_slot_whose_chord_overflows_is_refused() {
+    let mut s = session();
+    let h = text(&mut s, [0.0, 0.0], 2.0, 45.0, "A");
+    for offset in [4e307, 5e307, 6e307] {
+        let p = json!({"handles": [h.hex()], "shape": "slot", "offset": offset});
+        if let Ok(v) = s.execute("tcircle", &p) {
+            // What is drawn has arcs that can be told.
+            for f in v["handles"].as_array().unwrap() {
+                let EntityKind::LwPolyline(p) = &entity(&s, Handle::parse_hex(f.as_str().unwrap()).unwrap()).kind else { panic!() };
+                let n = p.vertices.len();
+                for i in 0..n {
+                    let (a, b) = (p.vertices[i], p.vertices[(i + 1) % n]);
+                    let arc = cadcraft_geom::bulge_to_arc(a.p, b.p, a.bulge);
+                    assert!(arc.is_none_or(|(arc, _)| arc.center.is_finite() && arc.radius.is_finite()), "{offset}: {a:?} {b:?}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn a_gap_that_is_taken_can_be_drawn_with_every_answer_after_it() {
     let mut s = session();
     let (small, large) = (text(&mut s, [0.0, 0.0], 2.0, 0.0, "A"), text(&mut s, [0.0, 0.0], 2.0, 0.0, "A"));
@@ -340,6 +376,24 @@ fn a_gap_that_is_taken_can_be_drawn_with_every_answer_after_it() {
             let EntityKind::Text(t) = &mut e.kind else { panic!() };
             (t.insert.x, t.height) = (x, height);
         });
+    }
+    // What is drawn ends before the largest number: its extents can be told.
+    for shape in SHAPES {
+        for tenths in 80..110 {
+            let p = json!({"handles": [small.hex(), large.hex()], "offset": f64::from(tenths) / 10.0, "shape": shape, "size": "constant"});
+            let Ok(v) = s.execute("tcircle", &p) else { continue };
+            for h in v["handles"].as_array().unwrap() {
+                let ends = match &entity(&s, Handle::parse_hex(h.as_str().unwrap()).unwrap()).kind {
+                    EntityKind::Circle(c) => vec![c.center.x + c.radius, c.center.x - c.radius],
+                    EntityKind::LwPolyline(p) => {
+                        let (right, top) = p.vertices.iter().fold((0.0, 0.0), |(x, y): (f64, f64), v| (x.max(v.p.x), y.max(v.p.y)));
+                        vec![right + if shape == "slot" { top } else { 0.0 }]
+                    }
+                    k => panic!("{k:?}"),
+                };
+                assert!(ends.iter().all(|x| x.is_finite()), "{shape} {tenths}/10: {ends:?}");
+            }
+        }
     }
     let (mut taken, mut refused) = (0, 0);
     for tenths in 80..110 {

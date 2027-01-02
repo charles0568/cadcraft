@@ -9,7 +9,7 @@ use crate::cmd::curves::KW;
 use crate::cmd::helpers::{circle, lwpoly, raised};
 use crate::cmd::machines::{SelOutcome, SelectPhase, number};
 use crate::cmd::txt2mtxt::elevation;
-use crate::cmd::{CommandSpec, bad, str_param, targets};
+use crate::cmd::{CommandSpec, bad, targets};
 use crate::{Accept, EngineError, Input, Interactive, Prompt, Result, Session, Step};
 
 pub(super) fn spec() -> CommandSpec {
@@ -218,10 +218,21 @@ fn apply(s: &mut Session, hs: &[Handle], o: &FrameOptions) -> Result<(Vec<Handle
     Ok((made, ignored))
 }
 
+/// Whether the whole of a frame is at numbers that can be told.
 fn drawable(k: &EntityKind) -> bool {
+    let round = |c: Vec2, radius: f64| (c.x.abs() + radius).is_finite() && (c.y.abs() + radius).is_finite();
     match k {
-        EntityKind::Circle(c) => c.radius.is_finite(),
-        EntityKind::LwPolyline(p) => p.vertices.iter().all(|v| v.p.is_finite()),
+        EntityKind::Circle(c) => round(c.center.xy(), c.radius),
+        // The ends of a slot are half circles over the side between two vertices. Drawing finds
+        // the arc from the whole chord, which can overflow when its half does not.
+        EntityKind::LwPolyline(p) => p.vertices.iter().zip(p.vertices.iter().cycle().skip(1)).all(|(a, b)| {
+            let half = (b.p - a.p) * 0.5;
+            a.p.is_finite()
+                && (a.bulge == 0.0
+                    || (round(a.p + half, half.x.hypot(half.y))
+                        && cadcraft_geom::bulge_to_arc(a.p, b.p, a.bulge)
+                            .is_none_or(|(arc, _)| arc.center.is_finite() && round(arc.center, arc.radius))))
+        }),
         _ => false,
     }
 }
@@ -231,23 +242,31 @@ pub(super) fn offset_factor(v: f64) -> Option<f64> {
     (v.is_finite() && v >= 0.0).then_some(v)
 }
 
+/// The option word `key`: none when it is missing or null, an error when it is not a string.
+fn word<'a>(p: &'a Value, key: &str) -> Result<Option<&'a str>> {
+    match p.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => v.as_str().map(Some).ok_or_else(|| bad("tcircle", format!("`{key}` must be a string"))),
+    }
+}
+
 fn run(s: &mut Session, p: &Value) -> Result<Value> {
     let mut o = FrameOptions::default();
     if let Some(v) = p.get("offset").filter(|v| !v.is_null()) {
         o.offset = v.as_f64().and_then(offset_factor).ok_or_else(|| bad("tcircle", "`offset` must be a number, 0 or more"))?;
     }
-    o.shape = match str_param(p, "shape") {
+    o.shape = match word(p, "shape")? {
         None | Some("circle") => FrameShape::Circle,
         Some("slot") => FrameShape::Slot,
         Some("rectangle") => FrameShape::Rectangle,
         Some(v) => return Err(bad("tcircle", format!("`shape` must be \"circle\", \"slot\" or \"rectangle\", got \"{v}\""))),
     };
-    o.constant = match str_param(p, "size") {
+    o.constant = match word(p, "size")? {
         None | Some("variable") => false,
         Some("constant") => true,
         Some(v) => return Err(bad("tcircle", format!("`size` must be \"variable\" or \"constant\", got \"{v}\""))),
     };
-    o.same = match str_param(p, "same") {
+    o.same = match word(p, "same")? {
         None | Some("both") => SameSize::Both,
         Some("width") => SameSize::Width,
         Some("height") => SameSize::Height,
