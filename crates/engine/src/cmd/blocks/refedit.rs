@@ -960,10 +960,9 @@ fn commit_block(nd: &mut Drawing, r: &RefEdit) -> Result<Committed> {
     // Where the copy of each object of the block stands in the draw order of the edit: none for one
     // moved to another space.
     let place = |nd: &Drawing, copy: Handle| nd.space(&r.space)?.place(copy);
-    let mut places: HashMap<Handle, (usize, usize)> = sources(r).into_iter().filter_map(|(copy, src)| Some((src, place(nd, copy)?))).collect();
-    // The lowest place of an object drawn in the edit.
-    let mut lowest = None;
-    let mut imported = HashSet::new();
+    let places: HashMap<Handle, (usize, usize)> = sources(r).into_iter().filter_map(|(copy, src)| Some((src, place(nd, copy)?))).collect();
+    // The objects new to the block: if they came from the drawing, and where they stand.
+    let mut new = HashMap::new();
     let mut ents: Vec<Entity> = Vec::new();
     for e in blk.entities.iter() {
         match r.items.iter().find(|i| i.source == Some(e.handle)) {
@@ -999,13 +998,7 @@ fn commit_block(nd: &mut Drawing, r: &RefEdit) -> Result<Committed> {
             if i.imported || i.attached {
                 added.insert(h);
             }
-            let at = place(nd, i.copy);
-            places.extend(at.map(|at| (h, at)));
-            if i.imported {
-                imported.insert(h);
-            } else {
-                lowest = [lowest, at].into_iter().flatten().min();
-            }
+            new.insert(h, (i.imported, place(nd, i.copy)));
         }
     }
     let attached = ents.iter().filter(|e| matches!(&e.kind, EntityKind::Dimension(dm) if !dm.assoc.is_empty())).map(|e| e.handle).collect();
@@ -1025,24 +1018,21 @@ fn commit_block(nd: &mut Drawing, r: &RefEdit) -> Result<Committed> {
     }
     check_committed_images(&blk, r, nd, &ents)?;
     let n = ents.len();
-    // The objects stay in the order of the block, with those drawn in the edit over them, except
-    // that what the edit showed over one of these stays over it: a text over its new background.
-    // What came from the drawing goes over all, as it lay there.
-    // One without a place stays with the object it follows in the block.
-    let mut level = (0, None);
-    let mut ordered = Vec::with_capacity(n);
-    for e in ents {
-        level = match places.get(&e.handle) {
-            at if imported.contains(&e.handle) => (2, at.copied()),
-            Some(at) if lowest.is_some_and(|l| *at >= l) => (1, Some(*at)),
-            Some(_) => (0, None),
-            None => level,
-        };
-        ordered.push((level, e));
-    }
-    ordered.sort_by_key(|(level, _)| *level);
+    // The objects of the block keep its order, which BATTMAN may have changed meanwhile. One drawn in
+    // the edit goes under the first of them that the edit showed over it: a new background under its
+    // text. What came from the drawing goes over all, as it lay there.
+    let (mut added_here, old): (Vec<Entity>, Vec<Entity>) = ents.into_iter().partition(|e| new.contains_key(&e.handle));
+    added_here.sort_by_key(|e| new.get(&e.handle).copied());
+    let mut added_here = added_here.into_iter().peekable();
     let mut store = EntityStore::new();
-    for (_, e) in ordered {
+    for e in old {
+        let over = places.get(&e.handle);
+        while let Some(under) = added_here.next_if(|a| new.get(&a.handle).is_some_and(|(imported, at)| !imported && *at < over.copied())) {
+            store.push(under);
+        }
+        store.push(e);
+    }
+    for e in added_here {
         store.push(e);
     }
     let mut nb = (*blk).clone();
