@@ -324,6 +324,7 @@ pub const NO_FILES: &[&str] = &[
     "torient",
     "textfit",
     "arctext",
+    "tcircle",
     "draworder",
     "draworder.front",
     "draworder.back",
