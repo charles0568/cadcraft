@@ -2,14 +2,14 @@
 //! format hooks: every hook delegates to cadcraft-io, and no writer reports synthetic success.
 #![cfg(not(target_arch = "wasm32"))]
 
-use cadcraft_engine::cmd::file::{IoHooks, SaveAs, set_io, set_write_as};
+use cadcraft_engine::cmd::file::{IoHooks, SaveAs, SaveCopyHook, set_io, set_save_copy_hook, set_write_as};
 use cadcraft_engine::doc::geom::Vec3;
 use cadcraft_engine::doc::{Block, Drawing, Entity, EntityKind, Image, Layout, Line};
 use cadcraft_engine::{DocState, Session};
 use cadcraft_ui_egui::file_providers::{Event, Resource};
 use cadcraft_ui_egui::{CadApp, Services};
 use serde_json::{Value, json};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -25,6 +25,7 @@ thread_local! {
     // Hooks run synchronously on the command's thread. Parallel cases cannot consume one
     // another's observations; all cases install exactly the same immutable OnceLock hooks.
     static WRITES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    static ON_SAVE: Cell<Option<SaveCopyHook>> = const { Cell::new(None) };
 }
 
 fn real_read(bytes: &[u8], name: &str) -> Result<Drawing, String> {
@@ -63,6 +64,11 @@ fn picker(path: Option<String>) -> (Services, Rc<RefCell<Vec<String>>>) {
 fn app_with_real_formats(services: Services) -> Result<CadApp, String> {
     set_io(IoHooks { read: real_read, write: real_write, plot: None });
     set_write_as(real_write_as);
+    set_save_copy_hook(|drawing| {
+        if let Some(adjust) = ON_SAVE.take() {
+            adjust(drawing);
+        }
+    });
     WRITES.with(|writes| writes.borrow_mut().clear());
     let mut app = CadApp::new(Session::new(), services);
     app.run("line", json!({"points":[[0,0],[10,20]]}))?;
@@ -157,11 +163,14 @@ fn insert_external_image(app: &mut CadApp, space: ImageSpace) -> Result<(), Stri
 
 fn insert_external_xref(app: &mut CadApp) -> Result<(), String> {
     let state = app.session.state_mut().map_err(|error| error.to_string())?;
-    let drawing = Arc::make_mut(&mut state.doc);
+    add_external_xref(Arc::make_mut(&mut state.doc));
+    Ok(())
+}
+
+fn add_external_xref(drawing: &mut Drawing) {
     let mut block = Block::new("ExternalDrawing");
     block.xref_path = Some("synthetic-external-drawing.dxf".into());
     drawing.blocks.insert(block.name.clone(), Arc::new(block));
-    Ok(())
 }
 
 fn assert_refused_before_encoding(app: &mut CadApp, command: &str) -> Result<(), String> {
@@ -204,6 +213,19 @@ fn provider_save_and_save_as_refuse_external_xrefs_before_encoding_or_admission(
         let mut app = app_with_real_formats(services)?;
         connect(&mut app)?;
         insert_external_xref(&mut app)?;
+        assert_refused_before_encoding(&mut app, command)?;
+        assert!(picked.borrow().is_empty());
+    }
+    Ok(())
+}
+
+#[test]
+fn provider_save_refuses_a_reference_added_only_to_the_save_copy() -> Result<(), String> {
+    for command in ["qsave", "ui.saveas"] {
+        let (services, picked) = picker(None);
+        let mut app = app_with_real_formats(services)?;
+        connect(&mut app)?;
+        ON_SAVE.set(Some(add_external_xref));
         assert_refused_before_encoding(&mut app, command)?;
         assert!(picked.borrow().is_empty());
     }
@@ -359,6 +381,55 @@ fn assert_local_save(app: &CadApp, path: &str, value: &Value) -> Result<(), Stri
 }
 
 #[test]
+fn local_saves_put_the_hosts_view_stamp_in_the_dxf_only() -> Result<(), String> {
+    let dir = TempDir::new("save-copy");
+    let path = dir.path_str("plan.dxf");
+    let mut app = app_with_real_formats(Services::default())?;
+    // Change the view between saves so a previous file cannot satisfy the next check.
+    for (command, height) in [("SAVEAS", 7.0), ("QSAVE", 12.0), ("SAVE", 21.0)] {
+        let state = app.session.state_mut().map_err(|e| e.to_string())?;
+        assert!(state.set_view(cadcraft_engine::View { height, ..Default::default() }));
+        let before = (state.doc.next_handle(), state.undo.len(), state.doc.header.str("LASTSAVEDBY", ""));
+        ON_SAVE.set(Some(|copy| {
+            copy.new_handle();
+            if let Some((_, height)) = copy.header.saved_view() {
+                copy.header.set_str("LASTSAVEDBY", &height.to_string());
+            }
+        }));
+        if command == "SAVEAS" {
+            app.run("saveas", json!({"path": path}))?;
+        } else {
+            app.session.cmdline(command).map_err(|e| e.to_string())?;
+        }
+        let saved = real_read(&std::fs::read(&path).map_err(|e| e.to_string())?, &path)?;
+        assert_eq!(saved.header.str("LASTSAVEDBY", ""), height.to_string(), "{command}");
+        let state = app.session.state().map_err(|e| e.to_string())?;
+        assert_eq!((state.doc.next_handle(), state.undo.len(), state.doc.header.str("LASTSAVEDBY", "")), before, "{command}");
+        assert!(!state.is_dirty(), "{command}");
+    }
+    Ok(())
+}
+
+#[test]
+#[cfg(panic = "unwind")]
+fn a_panicking_host_still_writes_a_dxf_with_the_original_view() -> Result<(), String> {
+    let dir = TempDir::new("save-copy-fallback");
+    let path = dir.path_str("fallback.dxf");
+    let mut app = app_with_real_formats(Services::default())?;
+    let view = cadcraft_engine::View { height: 15.0, ..Default::default() };
+    assert!(app.session.state_mut().map_err(|e| e.to_string())?.set_view(view));
+    ON_SAVE.set(Some(|copy| {
+        copy.header.set_saved_view(cadcraft_engine::geom::Vec2::new(1.0, 2.0), 3.0);
+        panic!("host could not finish the stamp");
+    }));
+    app.run("saveas", json!({"path": path}))?;
+    assert!(ON_SAVE.take().is_none());
+    let saved = real_read(&std::fs::read(&path).map_err(|e| e.to_string())?, &path)?;
+    assert_eq!(saved.header.saved_view(), Some((view.center, view.height)));
+    Ok(())
+}
+
+#[test]
 #[cfg(not(all(target_os = "freebsd", target_arch = "aarch64")))]
 fn provider_connected_explicit_dwg_save_as_uses_the_real_local_format_and_writer() -> Result<(), String> {
     // The DWG writer and reader only handle this fixture's own synthetic drawing.
@@ -392,6 +463,10 @@ fn provider_save_as_preserves_explicit_format_validation_and_the_local_dwg_picke
     assert!(picked.borrow().is_empty());
 
     app.run("ui.saveas", json!({"format":"dwg"}))?;
+    // Save As asks the file type and version first (DWG here); its Save… opens the local picker,
+    // which this one cancels.
+    assert_eq!(app.ui.dialog.as_deref(), Some("saveas"));
+    assert_eq!(cadcraft_ui_egui::saveas::save(&mut app), Some(false));
     assert_eq!(*picked.borrow(), vec![format!("{}.dwg", before.document.title)]);
     assert!(writes().is_empty());
     assert!(app.file_providers.take_events().is_empty());
@@ -407,8 +482,12 @@ fn disabled_provider_save_as_keeps_the_ordinary_picker_and_real_local_dxf_writer
     let mut app = app_with_real_formats(services)?;
     assert!(!app.file_providers.connected() && !app.file_providers.enabled());
     let before = before(&app)?;
-    let value = app.run("ui.saveas", Value::Null)?;
-    assert_local_save(&app, &path, &value)?;
+    // Save As asks the file type and version first; its Save… opens the ordinary picker.
+    assert_eq!(app.run("ui.saveas", Value::Null)?, Value::Null);
+    assert_eq!(app.ui.dialog.as_deref(), Some("saveas"));
+    assert_eq!(cadcraft_ui_egui::saveas::save(&mut app), Some(true));
+    let bytes = std::fs::metadata(&path).map_err(|error| error.to_string())?.len();
+    assert_local_save(&app, &path, &json!({ "path": path, "bytes": bytes }))?;
     assert_eq!(*picked.borrow(), vec![format!("{}.dxf", before.document.title)]);
     assert_eq!(app.file_providers.snapshot(), before.provider);
     assert_eq!(app.ui.recent_files, before.recents);

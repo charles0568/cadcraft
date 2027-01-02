@@ -78,6 +78,27 @@ fn dash_attedit_global_replaces_a_string_in_matching_attributes() {
     assert_eq!(value(&s, a, "U"), "A-8");
 }
 
+/// #4577: without `replace`, -ATTEDIT lists the matches and changes nothing (as FIND does);
+/// deleting the matched text takes an explicit replace:"".
+#[test]
+fn dash_attedit_without_replace_lists_the_matches_and_changes_nothing() {
+    let mut s = with_block();
+    let a = handle(&insert(&mut s, 100.0, json!({"T": "AB-1 TEST", "U": "AB-9"})));
+    let b = handle(&insert(&mut s, 200.0, json!({"T": "AB-2"})));
+    let r = s.execute("-attedit", &json!({"find": "AB-"})).unwrap();
+    assert_eq!(r["total"], 3, "{r}");
+    let m = r["matches"].as_array().unwrap();
+    assert!(m.iter().any(|x| x["handle"] == json!(a.hex()) && x["block"] == "B" && x["tag"] == "T" && x["value"] == "AB-1 TEST"), "{r}");
+    assert!(m.iter().any(|x| x["handle"] == json!(b.hex()) && x["tag"] == "T"), "{r}");
+    assert!(r.get("changed").is_none(), "{r}");
+    assert_eq!(value(&s, a, "T"), "AB-1 TEST", "nothing changed");
+    assert_eq!(value(&s, a, "U"), "AB-9");
+    // An explicit empty replacement deletes the match.
+    let r = s.execute("-attedit", &json!({"find": "AB-", "replace": ""})).unwrap();
+    assert_eq!(r["changed"], 3);
+    assert_eq!(value(&s, a, "T"), "1 TEST");
+}
+
 #[test]
 fn dash_attedit_one_at_a_time_edits_the_selected_attributes() {
     let mut s = with_block();
@@ -352,7 +373,7 @@ fn dash_attedit_edits_a_multiline_attributes_text() {
         columns: None,
         background: None,
     };
-    set_t(&mut s, h, |a| a.multiline = Some(MultilineAttrib { mtext: mtext.clone(), read_as: "abc".into() }));
+    set_t(&mut s, h, |a| a.multiline = Some(MultilineAttrib { mtext: mtext.clone(), read_as: "abc".into(), single_line: None }));
     let before = attrib_t(&s, h).text.insert;
     type_lines(&mut s, &["-attedit", "y", "", "T", "", "105,0", "", "p", "10,20", "h", "2.5", "a", "10,30", "n"]);
     assert!(s.running.is_none(), "{}", s.prompt_text());
@@ -390,7 +411,7 @@ fn dash_attedit_defaults_of_a_multiline_attribute_come_from_its_multiline_text()
         a.text.height = 1.25;
         a.text.rotation = 0.0;
         a.text.style = "Standard".into();
-        a.multiline = Some(MultilineAttrib { mtext: mtext.clone(), read_as: "abc".into() });
+        a.multiline = Some(MultilineAttrib { mtext: mtext.clone(), read_as: "abc".into(), single_line: None });
     });
     type_lines(&mut s, &["-attedit", "y", "", "T", "", "105,0", "", "h"]);
     assert!(s.prompt_text().contains("<3.5000>"), "{}", s.prompt_text());
@@ -555,4 +576,19 @@ fn attedit_among_several_handles_does_not_spread_a_replacement_with_line_breaks(
     // One reference alone takes it, as before.
     s.execute("attedit", &json!({"handle": a.hex(), "values": {"T": "one\ntwo"}})).unwrap();
     assert_eq!(value(&s, a, "T"), "one\ntwo");
+}
+
+#[test]
+fn insert_and_attedit_say_that_a_single_line_attribute_loses_a_line_break() {
+    let mut s = with_block();
+    let r = insert(&mut s, 100.0, json!({"T": "plain"}));
+    assert!(r["warnings"].is_null(), "{r}");
+    let h = handle(&r);
+    for text in ["one\ntwo", "one\r\ntwo"] {
+        let inserted = insert(&mut s, 200.0, json!({"t": text}));
+        let edited = s.execute("attedit", &json!({"handle": h.hex(), "values": {"t": text}})).unwrap();
+        for r in [inserted, edited] {
+            assert!(r["warnings"][0].as_str().is_some_and(|w| w.ends_with(": T")), "{r}");
+        }
+    }
 }

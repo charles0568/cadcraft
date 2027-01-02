@@ -47,6 +47,14 @@ pub struct AttribModes {
     /// group 60). Not a mode a definition has; Invisible is another thing (ATTDISP shows those).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hidden: bool,
+    /// Field length (DXF group 73 in the attribute's own subclass): not drawn, but kept for other
+    /// programs that read it. 0 when not given. A definition passes it to its references' attributes.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub field_length: i16,
+}
+
+fn is_zero(n: &i16) -> bool {
+    *n == 0
 }
 
 impl AttribModes {
@@ -54,20 +62,44 @@ impl AttribModes {
         *self == Self::default()
     }
     /// The modes of a reference's attribute made from a definition with these: AutoCAD keeps
-    /// only Lock position there.
+    /// only Lock position there, and the field length is passed on as stored data.
     pub fn for_reference(self) -> Self {
-        AttribModes { lock_position: self.lock_position, ..Self::default() }
+        AttribModes { lock_position: self.lock_position, field_length: self.field_length, ..Self::default() }
     }
 }
 
 /// The multiline text of a multiline attribute.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MultilineAttrib {
     pub mtext: MText,
     /// The plain text `mtext`'s contents read as: an attribute whose value differs was edited
     /// since, and its value replaces the contents.
     pub read_as: String,
+    /// The attribute's single-line fields as read from a DXF file, kept to be written back while
+    /// it is unchanged (#4174). Not part of the entity's JSON nor of its equality: they are how it
+    /// was read, not what it is.
+    #[serde(skip)]
+    pub single_line: Option<Box<SingleLineAsRead>>,
+}
+
+impl PartialEq for MultilineAttrib {
+    fn eq(&self, other: &Self) -> bool {
+        self.mtext == other.mtext && self.read_as == other.read_as
+    }
+}
+
+/// A multiline attribute's single-line fields as read: its string (group 1), which AutoCAD fills
+/// with the first line as the text wraps, and the alignment point of its multiline part (the 11
+/// after `71 2`), with the attribute's text and multiline text they were read with. They hold
+/// while those are as read; after an edit or a move they are made again from the attribute.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SingleLineAsRead {
+    pub line: String,
+    pub align: Option<Vec3>,
+    pub text: Text,
+    pub mtext: MText,
 }
 
 impl MultilineAttrib {
@@ -77,11 +109,29 @@ impl MultilineAttrib {
         let mut k = EntityKind::MText(self.mtext.clone());
         k.transform(m);
         let mtext = if let EntityKind::MText(t) = k { t } else { self.mtext.clone() };
-        MultilineAttrib { mtext, read_as: self.read_as.clone() }
+        // The point as read moves too: the text can be as it was read after a transform (a mirror
+        // about the line it stands on), and the point is then still written.
+        let mut single_line = self.single_line.clone();
+        if let Some(p) = single_line.as_mut().and_then(|s| s.align.as_mut()) {
+            let to = m.apply(Vec2::new(p.x, p.y));
+            (p.x, p.y) = (to.x, to.y);
+        }
+        MultilineAttrib { mtext, read_as: self.read_as.clone(), single_line }
     }
 }
 
 impl Attrib {
+    /// The layer the attribute is on: its own, else its definition's `def`; a layer 0 taken from
+    /// the definition (or no definition) is the reference's layer `owner` (an attribute set on
+    /// layer 0 itself stays there). Reports what the DXF writer and BURST draw, without storing it.
+    pub fn effective_layer(&self, owner: &Common, def: Option<&Common>) -> String {
+        match (&self.props.layer, def) {
+            (Some(l), _) => l.clone(),
+            (None, Some(d)) if d.layer != "0" => d.layer.clone(),
+            _ => owner.layer.clone(),
+        }
+    }
+
     /// Whether a reference's attribute is shown: not Invisible, nor hidden with its definition
     /// by a visibility state.
     pub fn shown(&self) -> bool {
@@ -104,6 +154,13 @@ impl Attrib {
             t.contents = mtext_literal(&self.text.value);
         }
         Some(t)
+    }
+
+    /// A multiline attribute's single-line fields as read, while its text and multiline text are
+    /// as they were read with them.
+    pub fn single_line_as_read(&self) -> Option<&SingleLineAsRead> {
+        let m = self.multiline.as_ref()?;
+        m.single_line.as_deref().filter(|s| s.text == self.text && s.mtext == m.mtext)
     }
 }
 
@@ -311,6 +368,24 @@ impl Insert {
             .then_before(Mat3::translate(-base))
     }
 
+    /// What `m`, a transform that scales unevenly, does to this reference: the factors along its
+    /// own X and Y axes (X negative when it mirrors) and the angle it then has. `None` when `m`
+    /// scales evenly, and when it skews the reference, its axes no longer at a right angle: no
+    /// block reference draws that.
+    pub fn stretched(&self, m: &Mat3) -> Option<(Vec2, f64)> {
+        if m.similarity_scale().is_some() {
+            return None;
+        }
+        let x = m.apply_vec(Vec2::from_angle(self.rotation));
+        let y = m.apply_vec(Vec2::from_angle(self.rotation + std::f64::consts::FRAC_PI_2));
+        let (along, across) = (x.len(), y.len());
+        let square = along > 0.0 && across > 0.0 && x.dot(y).abs() <= 1e-6 * along * across;
+        square.then(|| {
+            let (along, angle) = if m.is_mirroring() { (-along, x.angle() + std::f64::consts::PI) } else { (along, x.angle()) };
+            (Vec2::new(along, across), cadcraft_geom::norm_angle(angle))
+        })
+    }
+
     /// The rows and columns of this reference's array (MINSERT) that are drawn, measured, picked
     /// and snapped to: each 1 to [`MAX_ARRAY_LINES`].
     pub fn array_size(&self) -> (u32, u32) {
@@ -372,5 +447,31 @@ impl crate::Block {
             }
         }
         by_tag
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn common(layer: &str) -> Common {
+        Common { layer: layer.into(), ..Common::default() }
+    }
+
+    fn attrib(layer: Option<&str>) -> Attrib {
+        let props = AttribProps { layer: layer.map(String::from), ..AttribProps::default() };
+        let at = serde_json::to_value(Vec3::new(0.0, 0.0, 0.0)).unwrap();
+        let base: Attrib = serde_json::from_value(serde_json::json!({"tag": "T", "text": {"insert": at, "height": 1.0, "value": "v"}})).unwrap();
+        Attrib { props, ..base }
+    }
+
+    #[test]
+    fn effective_layer_follows_own_then_definition_then_reference() {
+        let (owner, def, def0) = (common("Ref"), common("Def"), common("0"));
+        assert_eq!(attrib(Some("Own")).effective_layer(&owner, Some(&def)), "Own");
+        assert_eq!(attrib(Some("0")).effective_layer(&owner, Some(&def)), "0");
+        assert_eq!(attrib(None).effective_layer(&owner, Some(&def)), "Def");
+        assert_eq!(attrib(None).effective_layer(&owner, Some(&def0)), "Ref");
+        assert_eq!(attrib(None).effective_layer(&owner, None), "Ref");
     }
 }
