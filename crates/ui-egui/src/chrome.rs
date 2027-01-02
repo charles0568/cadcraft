@@ -71,7 +71,8 @@ const MORE_WIDTH: f32 = 30.0;
 fn title_drawing(app: &CadApp) -> Option<String> {
     let st = app.session.state().ok().filter(|_| !app.ui.start_tab)?;
     let name = match &st.path {
-        Some(path) if app.options.full_path_in_title => path.clone(),
+        // SAVEAS keeps a relative path as it was given.
+        Some(path) if app.options.full_path_in_title => std::path::absolute(path).map_or_else(|_| path.clone(), |p| p.to_string_lossy().into_owned()),
         _ if st.title.contains('.') => st.title.clone(),
         _ => format!("{}.dwg", st.title),
     };

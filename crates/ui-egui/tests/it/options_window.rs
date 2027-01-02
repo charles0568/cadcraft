@@ -110,6 +110,9 @@ fn the_window_title_follows_the_drawing_shown() {
     a.run("options", json!({"fullPathInTitle": true})).unwrap();
     let full = titles(&mut a, &ctx).concat();
     assert!(full.contains("some folder") && full.ends_with("plan 2.dxf"), "{full:?}");
+    // The path above is relative, as SAVEAS keeps one typed so.
+    let here = std::env::current_dir().unwrap();
+    assert!(full.contains(&*here.to_string_lossy()), "{full:?}");
 
     // A drawing with no file yet has no path to show, and the Start tab no drawing.
     a.run("new", json!({})).unwrap();
